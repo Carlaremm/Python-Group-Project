@@ -2,7 +2,7 @@
 
 import random
 
-from logic import Baker, Pizza, Vehicle, distance, route_blocks
+from logic import Baker, Order, Pizza, Shift, Vehicle, distance, route_blocks
 
 
 def test_temperature():
@@ -44,7 +44,6 @@ def test_oven_busy():
     assert second.ready_at == 10
 
 
-
 def test_burn_risk():
     rng = random.Random(1)
     never = Baker(name="Never", speed=1.0, burn_risk=0)
@@ -65,19 +64,40 @@ def test_route_blocks():
 
 
 def test_deliver():
-    bike = Vehicle(name="Bike", minutes_per_block=3, capacity=2, cost_per_trip=1, co2_per_block=0, jam_factor=0)
+    bike = Vehicle(
+        name="Bike",
+        minutes_per_block=3,
+        capacity=2,
+        cost_per_trip=1,
+        co2_per_block=0,
+        jam_factor=0,
+    )
     arrivals = bike.deliver([(2, 0), (2, 3)], now=10)
     assert arrivals == [16, 25]  # 10 + 2*3 = 16, then 16 + 3*3 = 25
     assert bike.busy_until == 40  # back home: 25 + 5*3 = 40
 
 
 def test_deliver_jam():
-    car = Vehicle(name="Car", minutes_per_block=2, capacity=6, cost_per_trip=5, co2_per_block=150, jam_factor=1)
+    car = Vehicle(
+        name="Car",
+        minutes_per_block=2,
+        capacity=6,
+        cost_per_trip=5,
+        co2_per_block=150,
+        jam_factor=1,
+    )
     assert car.deliver([(3, 0)], now=0, jam=True) == [12]  # 3 blocks * 2 min * 2
 
 
 def test_capacity():
-    bike = Vehicle(name="Bike", minutes_per_block=3, capacity=2, cost_per_trip=1, co2_per_block=0, jam_factor=0)
+    bike = Vehicle(
+        name="Bike",
+        minutes_per_block=3,
+        capacity=2,
+        cost_per_trip=1,
+        co2_per_block=0,
+        jam_factor=0,
+    )
     try:
         bike.deliver([(1, 0), (2, 0), (3, 0)], now=0)  # 3 pizzas on a bike
         assert False, "should have raised an error"
@@ -86,21 +106,93 @@ def test_capacity():
 
 
 def test_co2():
-    car = Vehicle(name="Car", minutes_per_block=2, capacity=6, cost_per_trip=5, co2_per_block=150, jam_factor=1)
+    car = Vehicle(
+        name="Car",
+        minutes_per_block=2,
+        capacity=6,
+        cost_per_trip=5,
+        co2_per_block=150,
+        jam_factor=1,
+    )
     assert car.co2([(2, 0), (2, 3)]) == 1500  # 10 blocks * 150 g
 
 
+def make_test_shift() -> Shift:
+    """A shift with hand-made orders and a baker who never burns anything."""
+    shift = Shift(seed=1)
+    shift.bakers = [Baker(name="Test", speed=1.0, burn_risk=0)]
+    shift.orders = [
+        Order(id=0, kind="Salami", address=(2, 0), placed_at=0),
+        Order(id=1, kind="Margherita", address=(2, 3), placed_at=0),
+    ]
+    return shift
+
+
+def test_shift_one_delivery():
+    shift = make_test_shift()
+    assert shift.bake(0, "Test", now=0)  # Salami ready at minute 6
+    payments = shift.dispatch("Bike", [0], now=6)  # arrives at 6 + 2*3 = 12
+    assert payments == [12]  # waited 6 min -> 70 % warm -> 10 + 2 tip
+    result = shift.result()
+    assert result["delivered"] == 1
+    assert result["profit"] == 8  # 12 revenue - 3 ingredients - 1 bike trip
+    assert result["rating"] == 5
+    assert result["co2_kg"] == 0  # bike
+
+
+def test_shift_two_stops():
+    shift = make_test_shift()
+    shift.bake(0, "Test", now=0)  # Salami 0 -> 6
+    shift.bake(1, "Test", now=0)  # Margherita waits for the oven: 6 -> 10
+    payments = shift.dispatch("Car", [0, 1], now=10)
+    # Salami arrives 10 + 2*2 = 14, waited 8 min -> 60 % -> 12
+    # Margherita arrives 14 + 3*2 = 20, waited 10 min -> 50 % -> 8 / 2 = 4
+    assert payments == [12, 4]
+    result = shift.result()
+    assert result["profit"] == 16 - 6 - 5  # revenue - 2 ingredients - car trip
+    assert result["rating"] == 4  # (5 + 3) / 2
+    assert result["co2_kg"] == 1.5  # 10 blocks * 150 g
+
+
+def test_shift_burnt_pizza():
+    shift = make_test_shift()
+    shift.bakers = [Baker(name="Clumsy", speed=1.0, burn_risk=1)]
+    assert not shift.bake(0, "Clumsy", now=0)
+    assert shift.result()["burnt"] == 1
+    assert shift.result()["profit"] == -3  # ingredients are lost
+    try:
+        shift.dispatch("Bike", [0], now=6)  # nothing to deliver
+        assert False, "should have raised an error"
+    except ValueError:
+        pass
+
+
+def test_shift_rules():
+    shift = make_test_shift()
+    shift.orders[0].placed_at = 5
+    try:
+        shift.bake(0, "Test", now=0)  # customer has not ordered yet
+        assert False, "should have raised an error"
+    except ValueError:
+        pass
+    shift.bake(0, "Test", now=5)  # ready at 11
+    try:
+        shift.dispatch("Bike", [0], now=8)  # still in the oven
+        assert False, "should have raised an error"
+    except ValueError:
+        pass
+
+
+def test_same_seed_same_orders():
+    assert Shift(seed=7).orders == Shift(seed=7).orders
+    assert Shift(seed=7).orders != Shift(seed=8).orders
+    for order in Shift(seed=7).orders:
+        assert order.address != (0, 0)  # never at the pizzeria
+
+
 if __name__ == "__main__":
-    test_temperature()
-    test_payment()
-    test_ready_later()
-    test_bake_time()
-    test_oven_busy()
-    test_burn_risk()
-    test_distance()
-    test_route_blocks()
-    test_deliver()
-    test_deliver_jam()
-    test_capacity()
-    test_co2()
-    print("All tests passed")
+    # run every function whose name starts with "test_"
+    tests = [func for name, func in list(globals().items()) if name.startswith("test_")]
+    for test in tests:
+        test()
+    print(f"All {len(tests)} tests passed")

@@ -59,6 +59,7 @@ def make_bakers() -> list[Baker]:
         Baker(name="Careful", speed=1.25, burn_risk=0.02),
     ]
 
+
 SHOP = (0, 0)  # position of the pizzeria on the grid map
 
 Position = tuple[int, int]
@@ -85,11 +86,13 @@ class Vehicle:
     jam_factor: float  # extra time in a traffic jam: 0 = none, 1 = twice as long
     busy_until: float = 0  # game minute when the vehicle is back at the shop
 
-    def deliver(self, stops: list[Position], now: float, jam: bool = False) -> list[float]:
+    def deliver(
+        self, stops: list[Position], now: float, jam: bool = False
+    ) -> list[float]:
         """Drive the stops in order. Returns the arrival minute at each stop."""
         if len(stops) > self.capacity:
             raise ValueError(f"{self.name} can only carry {self.capacity} pizzas")
-        speed = self.minutes_per_block * ((1 + self.jam_factor) if jam else 1)
+        speed = self.minutes_per_block * (1 + self.jam_factor if jam else 1)
         time = max(now, self.busy_until)  # wait if the vehicle is still out
         arrivals = []
         position = SHOP
@@ -108,7 +111,143 @@ class Vehicle:
 def make_vehicles() -> list[Vehicle]:
     """The three vehicles from the game plan."""
     return [
-        Vehicle(name="Bike", minutes_per_block=3, capacity=2, cost_per_trip=1, co2_per_block=0, jam_factor=0),
-        Vehicle(name="Motorbike", minutes_per_block=1.5, capacity=3, cost_per_trip=3, co2_per_block=50, jam_factor=0.2),
-        Vehicle(name="Car", minutes_per_block=2, capacity=6, cost_per_trip=5, co2_per_block=150, jam_factor=1),
+        Vehicle(
+            name="Bike",
+            minutes_per_block=3,
+            capacity=2,
+            cost_per_trip=1,
+            co2_per_block=0,
+            jam_factor=0,
+        ),
+        Vehicle(
+            name="Motorbike",
+            minutes_per_block=1.5,
+            capacity=3,
+            cost_per_trip=3,
+            co2_per_block=50,
+            jam_factor=0.2,
+        ),
+        Vehicle(
+            name="Car",
+            minutes_per_block=2,
+            capacity=6,
+            cost_per_trip=5,
+            co2_per_block=150,
+            jam_factor=1,
+        ),
     ]
+
+
+INGREDIENT_COST = 3  # EUR per pizza baked, also when it burns
+
+
+@dataclass
+class Order:
+    id: int
+    kind: str
+    address: Position
+    placed_at: float  # game minute when the customer ordered
+
+
+def make_orders(rng: random.Random, count: int, shift_minutes: int) -> list[Order]:
+    """Random orders spread over the shift, sorted by time."""
+    times = sorted(rng.randint(0, shift_minutes) for _ in range(count))
+    orders = []
+    for i, placed_at in enumerate(times):
+        address = SHOP
+        while address == SHOP:  # nobody orders from inside the pizzeria
+            address = (rng.randint(-5, 5), rng.randint(-5, 5))
+        kind = rng.choice(list(PIZZA_TYPES))
+        orders.append(Order(id=i, kind=kind, address=address, placed_at=placed_at))
+    return orders
+
+
+def stars_for(temperature: float) -> int:
+    """Customer rating from 1 to 5 stars."""
+    if temperature >= 60:
+        return 5
+    if temperature > 0:
+        return 3
+    return 1
+
+
+class Shift:
+    """One game: all orders, bakers, vehicles and the money."""
+
+    def __init__(self, seed: int = 1, order_count: int = 12, shift_minutes: int = 60):
+        self.rng = random.Random(seed)  # same seed = same shift every time
+        self.bakers = make_bakers()
+        self.vehicles = make_vehicles()
+        self.orders = make_orders(self.rng, order_count, shift_minutes)
+        self.ready: dict[int, Pizza] = {}  # order id -> pizza waiting at the shop
+        self.revenue = 0.0
+        self.costs = 0.0
+        self.co2 = 0.0
+        self.delivered = 0
+        self.burnt = 0
+        self.stars: list[int] = []
+
+    def find_order(self, order_id: int) -> Order:
+        for order in self.orders:
+            if order.id == order_id:
+                return order
+        raise ValueError(f"No order with id {order_id}")
+
+    def find_baker(self, name: str) -> Baker:
+        for baker in self.bakers:
+            if baker.name == name:
+                return baker
+        raise ValueError(f"No baker called {name}")
+
+    def find_vehicle(self, name: str) -> Vehicle:
+        for vehicle in self.vehicles:
+            if vehicle.name == name:
+                return vehicle
+        raise ValueError(f"No vehicle called {name}")
+
+    def bake(self, order_id: int, baker_name: str, now: float) -> bool:
+        """Bake the pizza for one order. Returns False if it burnt."""
+        order = self.find_order(order_id)
+        if now < order.placed_at:
+            raise ValueError(f"Order {order_id} has not been placed yet")
+        self.costs += INGREDIENT_COST
+        pizza = self.find_baker(baker_name).bake(order.kind, now, self.rng)
+        if pizza is None:
+            self.burnt += 1
+            return False
+        self.ready[order_id] = pizza
+        return True
+
+    def dispatch(
+        self, vehicle_name: str, order_ids: list[int], now: float, jam: bool = False
+    ) -> list[float]:
+        """Send a vehicle with ready pizzas. Returns the payment for each pizza."""
+        for order_id in order_ids:
+            if order_id not in self.ready:
+                raise ValueError(f"Pizza for order {order_id} is not ready")
+            if self.ready[order_id].ready_at > now:
+                raise ValueError(f"Pizza for order {order_id} is still in the oven")
+        vehicle = self.find_vehicle(vehicle_name)
+        stops = [self.find_order(order_id).address for order_id in order_ids]
+        arrivals = vehicle.deliver(stops, now, jam)
+        payments = []
+        for order_id, arrival in zip(order_ids, arrivals):
+            pizza = self.ready.pop(order_id)
+            payments.append(pizza.payment(arrival))
+            self.stars.append(stars_for(pizza.temperature(arrival)))
+        self.revenue += sum(payments)
+        self.costs += vehicle.cost_per_trip
+        self.co2 += vehicle.co2(stops)
+        self.delivered += len(order_ids)
+        return payments
+
+    def result(self) -> dict[str, float]:
+        """Score at the end of the shift."""
+        rating = sum(self.stars) / len(self.stars) if self.stars else 0
+        return {
+            "delivered": self.delivered,
+            "burnt": self.burnt,
+            "profit": self.revenue - self.costs,
+            "rating": round(rating, 1),
+            "co2_kg": self.co2 / 1000,
+        }
