@@ -42,6 +42,7 @@ All game values (prices, baking times, speeds, costs) are our own assumptions fo
 | Tool | What we used it for | What we verified ourselves |
 |------|---------------------|----------------------------|
 | Claude (claude.ai) | Refining the game concept, project plan, README structure | Concept agreed in the group, approved by the instructor |
+| Claude (claude.ai) | First version of `logic.py` and `test_logic.py` (pizza temperature, payment) | All expected test values calculated by hand |
 
 ## What went wrong & where we stepped in
 - _Notes for the demo – fill in as we go._
