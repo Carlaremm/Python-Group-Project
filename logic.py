@@ -109,11 +109,14 @@ class Vehicle:
 
 
 def make_vehicles() -> list[Vehicle]:
-    """The three vehicles from the game plan."""
+    """The three vehicles from the game plan.
+
+    Travel times were halved after balancing tests (see README).
+    """
     return [
         Vehicle(
             name="Bike",
-            minutes_per_block=3,
+            minutes_per_block=1.5,
             capacity=2,
             cost_per_trip=1,
             co2_per_block=0,
@@ -121,7 +124,7 @@ def make_vehicles() -> list[Vehicle]:
         ),
         Vehicle(
             name="Motorbike",
-            minutes_per_block=1.5,
+            minutes_per_block=0.75,
             capacity=3,
             cost_per_trip=3,
             co2_per_block=50,
@@ -129,7 +132,7 @@ def make_vehicles() -> list[Vehicle]:
         ),
         Vehicle(
             name="Car",
-            minutes_per_block=2,
+            minutes_per_block=1,
             capacity=6,
             cost_per_trip=5,
             co2_per_block=150,

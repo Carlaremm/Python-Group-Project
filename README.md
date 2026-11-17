@@ -19,7 +19,9 @@ At the end of the shift, a results screen shows pizzas delivered, profit, custom
 uv sync
 uv run main.py            # the game (UI in progress)
 uv run test_logic.py      # all logic tests
+uv run test_strategy.py   # computer strategy tests
 uv run example_shift.py   # small example of the game logic
+uv run strategy.py        # computer plays one shift
 ```
 
 ## Project structure
@@ -28,6 +30,8 @@ uv run example_shift.py   # small example of the game logic
 | `logic.py` | Pizzas, temperature, bakers, vehicles, orders, shift, scoring | Carla | done |
 | `test_logic.py` | 17 tests with hand-calculated expected values | Carla | done |
 | `example_shift.py` | Shows how to use `logic.py` | Carla | done |
+| `strategy.py` | Computer strategy (benchmark for the player) | Carla | done |
+| `test_strategy.py` | 4 tests for the computer strategy | Carla | done |
 | `ui.py` | Map, vehicles, screens (pygame) | _tbd_ | open |
 | `events.py` | Random events | _tbd_ | open |
 | `main.py` | Starts the game, connects all parts | all | open |
@@ -63,11 +67,21 @@ All game values (prices, ingredient cost of 3 EUR, baking times, speeds, trip co
 | Tool | What we used it for | What we verified ourselves |
 |------|---------------------|----------------------------|
 | Claude (claude.ai) | Refining the game concept, project plan, README structure | Concept agreed in the group, approved by the instructor |
-| Claude (claude.ai) | Code for `logic.py`, `test_logic.py`, `example_shift.py` | All expected test values calculated by hand; went through every function |
+| Claude (claude.ai) | Code for `logic.py`, `test_logic.py`, `example_shift.py`, `strategy.py`, `test_strategy.py`; balancing simulation | All expected test values calculated by hand; went through every function |
 | Mistral Vibe (Zed) | Asked it to find the 3 editor type warnings | Did not use its result; fixed them ourselves (see below) |
 
 ## What went wrong & where we stepped in
 - **Folder instead of file:** `logic.py` was accidentally created as a folder – deleted it and created the file from the terminal.
 - **Type warnings:** the editor flagged 3 warnings because `bake()` can return `None` (burnt pizza). Fixed by checking for `None` in the tests instead of changing the game logic.
 - **Broken copy-paste:** pasting long code lines broke an f-string (`SyntaxError`). Switched to downloading complete files and limited lines to 88 characters.
-- **Game balance:** `example_shift.py` showed that pizzas easily go cold (car trip to a far address + slow baker → 0 EUR). Values need tuning in playtests.
+- **Game balance:** with the first vehicle speeds, even the computer strategy lost money – pizzas went cold on the way. We let the computer play 20 shifts (seeds 1–20) for each option:
+
+  | Change | Avg. profit (computer) | Avg. rating |
+  |--------|------------------------|-------------|
+  | Original (20 min cool-down, original speeds) | −36 EUR | 2.2 ★ |
+  | Cool-down 30 min | −10 EUR | 2.9 ★ |
+  | Cool-down 40 min | +9 EUR | 3.5 ★ |
+  | Vehicles 25 % faster | −8 EUR | 3.0 ★ |
+  | **Vehicles twice as fast (chosen)** | **+37 EUR** | **4.2 ★** |
+
+  We kept the 20-minute cool-down from our original idea and halved all travel times. The computer now earns money, and a player can beat it by batching orders smartly.

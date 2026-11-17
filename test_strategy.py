@@ -32,8 +32,8 @@ def test_one_order():
     shift = make_test_shift(baker_count=1)
     shift.orders = shift.orders[:1]
     result = play_computer(shift)
-    # Salami 0 -> 6, motorbike: 2 blocks * 1.5 = 3 min -> arrives 9
-    # waited 3 min -> 85 % warm -> 10 + 2 tip = 12
+    # Salami 0 -> 6, motorbike: 2 blocks * 0.75 = 1.5 min -> arrives 7.5
+    # waited 1.5 min -> 92.5 % warm -> 10 + 2 tip = 12
     assert result["delivered"] == 1
     assert result["profit"] == 12 - 3 - 3  # revenue - ingredients - motorbike
     assert result["co2_kg"] == 0.2  # 4 blocks * 50 g
@@ -43,8 +43,8 @@ def test_two_orders_two_vehicles():
     shift = make_test_shift(baker_count=2)
     result = play_computer(shift)
     # both bakers: Salami 0 -> 6
-    # order 0: motorbike (fastest), arrives 6 + 2*1.5 = 9 -> 12 EUR
-    # order 1: motorbike busy until 12 -> car, arrives 6 + 1*2 = 8 -> 12 EUR
+    # order 0: motorbike (fastest), arrives 6 + 2*0.75 = 7.5 -> 12 EUR
+    # order 1: motorbike busy until 9 -> car, arrives 6 + 1*1 = 7 -> 12 EUR
     assert result["delivered"] == 2
     assert result["profit"] == 24 - 6 - 3 - 5
     assert result["co2_kg"] == 0.5  # motorbike 200 g + car 300 g
