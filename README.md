@@ -64,11 +64,32 @@ Everything the UI needs is in the `Shift` class in `logic.py`. The UI only calls
 All game values (prices, ingredient cost of 3 EUR, baking times, speeds, trip costs, CO₂ per block) are our own assumptions for gameplay, not real data. They are tuned through playtesting.
 
 ## AI disclosure
-| Tool | What we used it for | What we verified ourselves |
-|------|---------------------|----------------------------|
-| Claude (claude.ai) | Refining the game concept, project plan, README structure | Concept agreed in the group, approved by the instructor |
-| Claude (claude.ai) | Code for `logic.py`, `test_logic.py`, `example_shift.py`, `strategy.py`, `test_strategy.py`; balancing simulation | All expected test values calculated by hand; went through every function |
-| Mistral Vibe (Zed) | Asked it to find the 3 editor type warnings | Did not use its result; fixed them ourselves (see below) |
+
+### Tools
+| Tool | Model | Where |
+|------|-------|-------|
+| Claude | Claude Opus 5.5 | claude.ai chat (planning, code, explanations) |
+| Mistral Vibe | GLM-5.3 Flash (Mistral hosted) | Agent panel in Zed |
+
+### What we used AI for and what we verified
+| Task | AI contribution | What we did and verified ourselves |
+|------|-----------------|------------------------------------|
+| Game idea | Claude suggested extra mechanics (batching vs. speed, temperature-based payment, scoring, Must/Should/Could scope) | Core idea (pizza delivery, 3 bakers, 3 vehicles, 3 pizzas, events, 20-minute rule) came from us; we chose which suggestions to keep |
+| Approval request and game plan | Claude drafted the e-mail to the instructor and the game plan document | Edited and sent by us; approved by the instructor |
+| Git and uv setup | Claude explained the steps (clone, `uv init`, `.gitignore`, commit, push) | Ran every command ourselves and checked the result on GitHub |
+| `logic.py` | Claude wrote the code for pizzas, bakers, vehicles, orders and the shift | Went through every function; ran it on our laptop |
+| `test_logic.py`, `test_strategy.py` | Claude wrote the 21 tests | Recalculated every expected value by hand (e.g. Salami ready at minute 6, arrives at 12, 70 % warm, 12 EUR) |
+| `strategy.py` | Claude wrote the computer strategy | Checked the vehicle choice rules and two delivery scenarios by hand |
+| `example_shift.py` | Claude wrote the example for the UI team | Ran it and recalculated the output |
+| Game balancing | Claude simulated 20 shifts per option (see table below) | We decided which option to use: keep the 20-minute rule, make vehicles faster |
+| Editor warnings | Mistral Vibe was asked to find the 3 type warnings and ran the tests | We did not use its result and fixed the warnings ourselves |
+| README | Claude drafted the structure and text | Checked that every statement matches what actually happened |
+
+### Our rules for using AI
+- We only commit code we can explain line by line.
+- Every expected test value is calculated by hand, not taken from the AI.
+- Git commands (commit, push) are run by us, not by the agent.
+- Agent edits in Zed are reviewed before we keep them.
 
 ## What went wrong & where we stepped in
 - **Folder instead of file:** `logic.py` was accidentally created as a folder – deleted it and created the file from the terminal.
