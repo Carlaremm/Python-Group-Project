@@ -1,9 +1,5 @@
 """Tests for the helper functions and game actions in ui.py (no window needed)."""
 
-import os
-
-os.environ["SDL_VIDEODRIVER"] = "dummy"  # no window during tests
-
 from logic import Baker, Order, Shift
 from ui import (
     CELL,
