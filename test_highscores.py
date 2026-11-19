@@ -1,9 +1,12 @@
 """Tests for highscores.py. Each test uses its own temporary file."""
 
+import sys
 import tempfile
+import types
 from datetime import datetime
 from pathlib import Path
 
+import highscores
 from highscores import add_score, load_scores, top_scores
 
 WHEN = datetime(2026, 11, 19, 18, 0)
@@ -55,6 +58,35 @@ def test_broken_file():
         path.write_text("this is not json")
         assert load_scores(path) == {}
         assert add_score("Normal", result(10), seed=1, path=path, when=WHEN) == 1
+
+
+class FakeStorage:
+    """Stands in for the browser's localStorage."""
+
+    def __init__(self) -> None:
+        self.items: dict[str, str] = {}
+
+    def getItem(self, key: str) -> str | None:  # same name as in the browser
+        return self.items.get(key)
+
+    def setItem(self, key: str, value: str) -> None:
+        self.items[key] = value
+
+
+def test_browser_uses_local_storage():
+    fake_js = types.ModuleType("js")
+    storage = FakeStorage()
+    setattr(fake_js, "localStorage", storage)  # noqa: B010 (module has no such field)
+    sys.modules["js"] = fake_js
+    highscores.WEB = True
+    try:
+        assert add_score("Easy", result(12), seed=1, when=WHEN) == 1
+        assert add_score("Easy", result(20), seed=1, when=WHEN) == 1
+        assert [s["profit"] for s in top_scores("Easy")] == [20, 12]
+        assert list(storage.items) == ["pizza-rush-highscores"]  # no file
+    finally:
+        highscores.WEB = False
+        del sys.modules["js"]
 
 
 if __name__ == "__main__":

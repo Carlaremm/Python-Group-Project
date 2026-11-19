@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pizza Rush</title>
+<style>
+  :root { --cream: #faf6ee; --ink: #2d2826; --muted: #8c847c; --tomato: #d64534; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--cream); color: var(--ink);
+    font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  main { max-width: 1280px; margin: 0 auto; padding: 12px; }
+  #game { position: relative; width: 100%; aspect-ratio: 1280 / 724;
+    background: var(--cream); border-radius: 14px; overflow: hidden;
+    box-shadow: 0 2px 14px rgba(45, 40, 38, 0.12); }
+  canvas { display: block; width: 100%; height: 100%; outline: none; }
+  #loader { position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px; background: var(--cream);
+    text-align: center; padding: 24px; }
+  #loader h1 { margin: 0; font-size: clamp(36px, 7vw, 72px); color: var(--tomato); }
+  #status { font-size: 18px; color: var(--muted); }
+  .bar { width: min(360px, 70%); height: 10px; border-radius: 5px; background: #e6decf; overflow: hidden; }
+  .bar div { height: 100%; width: 0; background: var(--tomato); transition: width 0.4s; }
+  #error { display: none; color: var(--tomato); max-width: 640px; font-size: 15px; }
+  p.hint { color: var(--muted); font-size: 14px; text-align: center; margin: 10px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <div id="game">
+    <canvas id="canvas" tabindex="0" width="1280" height="724"></canvas>
+    <div id="loader">
+      <h1>Pizza Rush</h1>
+      <div id="status">Starting …</div>
+      <div class="bar"><div id="progress"></div></div>
+      <div id="error"></div>
+    </div>
+  </div>
+  <p class="hint">Click into the game first, then use the mouse and the keys
+    (1 2 3 bakers · B M C vehicles · P pause · R restart). The first start loads
+    Python into your browser and takes a few seconds.</p>
+</main>
+<!-- PYTHON FILES -->
+<script>
+  // Where Python (Pyodide) comes from: files next to this page when
+  // web/build.py --local was used, otherwise the jsDelivr CDN. Not every
+  // Pyodide release ships pygame-ce (0.28 does not), so several are tried.
+  const PYODIDE_VERSIONS = ["0.27.7", "0.27.2", "0.29.0"];
+  const PYODIDE_BASES = window.PYODIDE_BASE
+    ? [window.PYODIDE_BASE]
+    : PYODIDE_VERSIONS.map((v) => `https://cdn.jsdelivr.net/pyodide/v${v}/full/`);
+
+  // The game is plain Python: these files are copied into the browser's Python.
+  const FILES = ["main.py", "ui.py", "screen.py", "logic.py", "events.py",
+                 "roads.py", "strategy.py", "highscores.py"];
+  const statusText = document.getElementById("status");
+  const progress = document.getElementById("progress");
+  const canvas = document.getElementById("canvas");
+
+  function step(text, percent) {
+    statusText.textContent = text;
+    progress.style.width = percent + "%";
+  }
+
+  function fail(error) {
+    console.error(error);
+    const box = document.getElementById("error");
+    box.style.display = "block";
+    box.textContent += (box.textContent ? " | " : "") + "The game could not start: " + error;
+    statusText.textContent = "Sorry!";
+  }
+
+  // show problems on the page instead of hanging silently
+  document.addEventListener("securitypolicyviolation", (event) => {
+    fail("the page is not allowed to load " + event.blockedURI +
+         " (" + event.violatedDirective + ")");
+  });
+  window.addEventListener("error", (event) => fail(event.message));
+  window.addEventListener("unhandledrejection", (event) => fail(event.reason));
+  setTimeout(() => {
+    if (document.getElementById("loader").style.display !== "none") {
+      fail("still loading after 60 seconds (last step: " + statusText.textContent + ")");
+    }
+  }, 60000);
+
+  async function loadFile(name) {
+    // 1. built into this page by web/build.py (the published, single-file version)
+    const embedded = document.querySelector(`script[type="text/x-python"][data-name="${name}"]`);
+    if (embedded) return embedded.textContent;
+    // 2. next to this page or one folder up (when served from the repository)
+    for (const url of [name, "../" + name]) {
+      try {
+        const response = await fetch(url);
+        if (response.ok) return await response.text();
+      } catch (error) { /* try the next place */ }
+    }
+    throw new Error("missing file " + name);
+  }
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = src;
+      script.onload = resolve;
+      script.onerror = () => reject(new Error("could not load " + src));
+      document.head.appendChild(script);
+    });
+  }
+
+  async function loadPython() {
+    // try each Pyodide release until one has pygame-ce
+    const problems = [];
+    for (const base of PYODIDE_BASES) {
+      const indexURL = new URL(base, location.href).href;
+      try {
+        step("Loading Python …", 10);
+        await loadScript(indexURL + "pyodide.js");
+        const pyodide = await loadPyodide({ indexURL });
+        step("Loading pygame …", 45);
+        await pyodide.loadPackage("pygame-ce");
+        if (!pyodide.loadedPackages["pygame-ce"]) throw new Error("no pygame-ce");
+        return pyodide;
+      } catch (error) {
+        console.warn("Pyodide from " + indexURL + " did not work:", error);
+        problems.push(indexURL + ": " + error);
+      }
+    }
+    throw new Error(problems.join(" / "));
+  }
+
+  async function start() {
+    const pyodide = await loadPython();
+    step("Loading the pizzeria …", 75);
+    for (const name of FILES) {
+      pyodide.FS.writeFile(name, await loadFile(name));
+    }
+    pyodide.canvas.setCanvas2D(canvas);
+    step("Ready!", 100);
+    document.getElementById("loader").style.display = "none";
+    canvas.focus();
+    await pyodide.runPythonAsync(`
+import os, sys
+sys.path.insert(0, os.getcwd())
+import main
+await main.run()
+`);
+  }
+
+  // keep the keyboard on the game and stop SPACE from scrolling the page
+  canvas.addEventListener("mousedown", () => canvas.focus());
+  window.addEventListener("keydown", (event) => {
+    if (event.key === " " || event.key.startsWith("Arrow")) event.preventDefault();
+  });
+
+  start().catch(fail);
+</script>
+</body>
+</html>

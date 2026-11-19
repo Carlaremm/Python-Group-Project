@@ -20,11 +20,20 @@ At the end of the shift, a results screen shows pizzas delivered, profit, custom
 ```bash
 uv sync
 uv run main.py            # play the game
-uv run pytest             # run all 62 tests at once
+uv run pytest             # run all 63 tests at once
 uv run pytest -v          # the same, with every test name
 uv run example_shift.py   # small example of the game logic
+uv run web/build.py       # build the browser version (web/pizza-rush.html)
 uv run strategy.py        # computer plays one shift
 ```
+
+## Play in the browser
+The same Python files also run in the browser, without installing anything: the page loads Python (Pyodide) and pygame-ce from a CDN and starts `main.run()`.
+
+1. `uv run web/build.py` copies all game files into one page: `web/pizza-rush.html` (not in git, it is rebuilt from the code).
+2. Open it in Chrome, Firefox or Edge, or publish it as a web page and share the link. The first start takes a few seconds.
+
+In the browser the highscores are kept in the browser's localStorage instead of `highscores.json`, and `Esc` does nothing (a web page cannot close itself).
 
 ## Project structure
 | File | Purpose | Owner | Status |
@@ -43,8 +52,10 @@ uv run strategy.py        # computer plays one shift
 | `roads.py` | Streets of the city: shortest route, detours around closed roads (breadth-first search) | Carla | done |
 | `test_roads.py` | 5 tests for routes and detours | Carla | done |
 | `highscores.py` | Top 5 per level, saved in `highscores.json` | Carla | done |
-| `test_highscores.py` | 5 tests, each with its own temporary file | Carla | done |
+| `test_highscores.py` | 6 tests, each with its own temporary file or a fake browser storage | Carla | done |
 | `main.py` | Game loop: keys, clicks, clock, saving highscores (start with `uv run main.py`) | Carla | done |
+| `web/index.html` | Web page that runs the game in the browser (Pyodide + pygame-ce) | Carla | done |
+| `web/build.py` | Puts all game files into one page: `web/pizza-rush.html` | Carla | done |
 | `docs/screenshot.png` | Screenshot for this README | Carla | done |
 
 `highscores.json` is created by the game and is not in git (see `.gitignore`), so every player keeps their own list.
@@ -140,6 +151,7 @@ All game values (prices, ingredient cost of 3 EUR, baking times, speeds, trip co
 | Design (`screen.py`, `main.py`, `test_screen.py`) | Claude redesigned the screens: start screen, side panel with cards, city map with houses, pizza and vehicle icons, results with bars | We chose which parts to redesign after our playtest and checked every screen ourselves |
 | Levels, highscores, pytest (`ui.py`, `highscores.py`, `main.py`, tests) | Claude wrote the levels, the highscore list and its tests, set up the tests for pytest and made the README screenshot; it simulated 20 shifts per level | We chose the features; checked the level values against the simulation and recalculated new test values by hand (e.g. Hard: Salami after 10 of 20 minutes = 50 % warm, 5 EUR) |
 | Levels v2, closed streets, detailed map (`roads.py`, `events.py`, `ui.py`, `screen.py`, tests) | Claude wrote the route search, the closures, the new levels and the map drawing, and simulated 20 shifts per level | Ideas (new levels, closed streets, more map detail) came from our playtest; recalculated the detour tests by hand (e.g. 4 blocks * 1 min = 4 min for the bike) |
+| Browser version (`web/`, `main.py`, `highscores.py`) | Claude made the game loop async, added browser storage for highscores and wrote the web page and build script | We tested the page in the browser ourselves |
 | `events.py`, `test_events.py` | Claude wrote the events, connected them to the shift and the UI, and re-ran the balancing simulation | Event list came from our game plan; recalculated the test cases by hand (e.g. car in a traffic jam: 2 blocks * 2 min = 4 min) |
 | Editor warnings | Mistral Vibe was asked to find the 3 type warnings and ran the tests | We did not use its result and fixed the warnings ourselves |
 | README | Claude drafted the structure and text | Checked that every statement matches what actually happened |
