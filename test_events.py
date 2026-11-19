@@ -1,6 +1,7 @@
 """Tests for events.py and how events change the game. Values by hand."""
 
 import random
+from itertools import pairwise
 
 from events import Event, extra_slowdown, make_events
 from logic import Baker, Order, Shift
@@ -21,7 +22,7 @@ def test_make_events():
     assert kinds == {"traffic jam", "rain", "road works", "sick baker", "rush hour"}
     for event in events:
         assert 5 <= event.start and event.end <= 60  # inside the shift
-    sick = [event for event in events if event.kind == "sick baker"][0]
+    sick = next(event for event in events if event.kind == "sick baker")
     assert sick.target in ["Fast", "Normal", "Careful"]
     again = make_events(random.Random(1), 60, ["Fast", "Normal", "Careful"])
     assert events == again  # same seed, same events
@@ -68,7 +69,7 @@ def test_sick_baker():
     assert shift.available_bakers(5) == []
     try:
         shift.bake(0, "Test", now=5)
-        assert False, "should have raised an error"
+        raise AssertionError("should have raised an error")
     except ValueError:
         pass
     assert shift.bake(0, "Test", now=15)  # healthy again at minute 15
@@ -77,12 +78,12 @@ def test_sick_baker():
 def test_rush_hour_orders():
     for seed in range(1, 21):
         shift = Shift(seed=seed)
-        rush = [e for e in shift.events if e.kind == "rush hour"][0]
+        rush = next(e for e in shift.events if e.kind == "rush hour")
         extra = [o for o in shift.orders if o.id >= 8]  # ids 8, 9, 10
         assert len(extra) == 3
         times = sorted(o.placed_at for o in extra)
         assert all(rush.start <= t < rush.end for t in times)
-        assert all(b - a >= 3 for a, b in zip(times, times[1:]))
+        assert all(b - a >= 3 for a, b in pairwise(times))
         assert len({o.id for o in shift.orders}) == 11  # every id only once
 
 

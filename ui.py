@@ -5,6 +5,7 @@ All rules, times and money are handled by the Shift class in logic.py.
 """
 
 from dataclasses import dataclass
+from itertools import pairwise
 
 import pygame
 
@@ -69,7 +70,7 @@ def route_waypoints(
     """Corners of a trip along the streets: first across, then up or down."""
     points: list[Waypoint] = [(SHOP, start)]
     position, time = SHOP, start
-    for target in stops + [SHOP]:
+    for target in [*stops, SHOP]:
         corner = (target[0], position[1])
         for point in (corner, target):
             blocks = abs(point[0] - position[0]) + abs(point[1] - position[1])
@@ -88,7 +89,7 @@ def position_at(points: list[Waypoint], now: float) -> tuple[float, float]:
     """Where a vehicle is at a given minute (in grid coordinates)."""
     if now <= points[0][1]:
         return points[0][0]
-    for (a, t_a), (b, t_b) in zip(points, points[1:]):
+    for (a, t_a), (b, t_b) in pairwise(points):
         if now <= t_b:
             share = 0 if t_b == t_a else (now - t_a) / (t_b - t_a)
             return a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share
@@ -196,7 +197,9 @@ class Game:
         points = route_waypoints(stops, self.now, minutes)
         self.trips.append(Trip(vehicle=vehicle_name, points=points))
         arrivals = arrival_times(points, len(stops))
-        for order_id, payment, arrival in zip(self.selected, payments, arrivals):
+        for order_id, payment, arrival in zip(
+            self.selected, payments, arrivals, strict=True
+        ):
             self.delivered[order_id] = payment
             self.arrives[order_id] = arrival
         self.message = f"{vehicle_name} left with {len(self.selected)} pizza(s)."

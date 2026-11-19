@@ -1,6 +1,7 @@
 """Tests for logic.py. Expected values are calculated by hand."""
 
 import random
+from itertools import pairwise
 
 from logic import Baker, Order, Pizza, Shift, Vehicle, distance, route_blocks
 
@@ -100,7 +101,7 @@ def test_capacity():
     )
     try:
         bike.deliver([(1, 0), (2, 0), (3, 0)], now=0)  # 3 pizzas on a bike
-        assert False, "should have raised an error"
+        raise AssertionError("should have raised an error")
     except ValueError:
         pass  # correct: too many pizzas
 
@@ -162,7 +163,7 @@ def test_shift_burnt_pizza():
     assert shift.result()["profit"] == -3  # ingredients are lost
     try:
         shift.dispatch("Bike", [0], now=6)  # nothing to deliver
-        assert False, "should have raised an error"
+        raise AssertionError("should have raised an error")
     except ValueError:
         pass
 
@@ -172,13 +173,13 @@ def test_shift_rules():
     shift.orders[0].placed_at = 5
     try:
         shift.bake(0, "Test", now=0)  # customer has not ordered yet
-        assert False, "should have raised an error"
+        raise AssertionError("should have raised an error")
     except ValueError:
         pass
     shift.bake(0, "Test", now=5)  # ready at 11
     try:
         shift.dispatch("Bike", [0], now=8)  # still in the oven
-        assert False, "should have raised an error"
+        raise AssertionError("should have raised an error")
     except ValueError:
         pass
 
@@ -188,7 +189,7 @@ def test_orders_spread_out():
         orders = Shift(seed=seed, with_events=False).orders  # no rush hour
         times = [order.placed_at for order in orders]
         assert len(times) == 8
-        assert all(b - a >= 3 for a, b in zip(times, times[1:]))  # no pile-up
+        assert all(b - a >= 3 for a, b in pairwise(times))  # no pile-up
 
 
 def test_same_seed_same_orders():
