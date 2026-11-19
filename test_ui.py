@@ -48,7 +48,7 @@ def test_position_at():
 
 def make_game() -> Game:
     game = Game(seed=1)
-    game.shift = Shift(seed=1)
+    game.shift = Shift(seed=1, with_events=False)
     game.shift.bakers = [Baker(name="Test", speed=1.0, burn_risk=0)]
     game.shift.orders = [Order(id=0, kind="Salami", address=(2, 0), placed_at=0)]
     return game

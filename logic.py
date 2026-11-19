@@ -1,7 +1,16 @@
 """Game logic for Pizza Rush: pizzas, temperature, payment and bakers."""
 
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+
+from events import (
+    Event,
+    extra_slowdown,
+    is_active,
+    make_events,
+    rush_hour_times,
+    sick_bakers,
+)
 
 COOL_DOWN_MINUTES = 30  # after 30 game minutes a pizza is cold
 
@@ -87,12 +96,19 @@ class Vehicle:
     busy_until: float = 0  # game minute when the vehicle is back at the shop
 
     def deliver(
-        self, stops: list[Position], now: float, jam: bool = False
+        self,
+        stops: list[Position],
+        now: float,
+        jam: bool = False,
+        slowdown: float = 1.0,
     ) -> list[float]:
-        """Drive the stops in order. Returns the arrival minute at each stop."""
+        """Drive the stops in order. Returns the arrival minute at each stop.
+
+        jam: traffic jam (uses jam_factor), slowdown: extra factor, e.g. rain.
+        """
         if len(stops) > self.capacity:
             raise ValueError(f"{self.name} can only carry {self.capacity} pizzas")
-        speed = self.minutes_per_block * (1 + self.jam_factor if jam else 1)
+        speed = self.travel_minutes(jam, slowdown)
         time = max(now, self.busy_until)  # wait if the vehicle is still out
         arrivals = []
         position = SHOP
@@ -102,6 +118,11 @@ class Vehicle:
             position = stop
         self.busy_until = time + distance(position, SHOP) * speed  # drive back
         return arrivals
+
+    def travel_minutes(self, jam: bool = False, slowdown: float = 1.0) -> float:
+        """Minutes per block, including a traffic jam and other slowdowns."""
+        jam_multiplier = (1 + self.jam_factor) if jam else 1
+        return self.minutes_per_block * jam_multiplier * slowdown
 
     def co2(self, stops: list[Position]) -> float:
         """Grams of CO2 for a full trip."""
@@ -182,11 +203,22 @@ def stars_for(temperature: float) -> int:
 class Shift:
     """One game: all orders, bakers, vehicles and the money."""
 
-    def __init__(self, seed: int = 1, order_count: int = 8, shift_minutes: int = 60):
+    def __init__(
+        self,
+        seed: int = 1,
+        order_count: int = 8,
+        shift_minutes: int = 60,
+        with_events: bool = True,
+    ):
         self.rng = random.Random(seed)  # same seed = same shift every time
         self.bakers = make_bakers()
         self.vehicles = make_vehicles()
         self.orders = make_orders(self.rng, order_count, shift_minutes)
+        self.events: list[Event] = []
+        if with_events:
+            names = [baker.name for baker in self.bakers]
+            self.events = make_events(self.rng, shift_minutes, names)
+            self.add_rush_hour_orders()
         self.ready: dict[int, Pizza] = {}  # order id -> pizza waiting at the shop
         self.revenue = 0.0
         self.costs = 0.0
@@ -194,6 +226,39 @@ class Shift:
         self.delivered = 0
         self.burnt = 0
         self.stars: list[int] = []
+
+    def add_rush_hour_orders(self) -> None:
+        """Extra orders during rush hour, with new ids after the normal ones."""
+        for placed_at in rush_hour_times(self.rng, self.events):
+            address = SHOP
+            while address == SHOP:
+                address = (self.rng.randint(-5, 5), self.rng.randint(-5, 5))
+            kind = self.rng.choice(list(PIZZA_TYPES))
+            order_id = len(self.orders)
+            self.orders.append(Order(order_id, kind, address, placed_at))
+        self.orders.sort(key=lambda order: order.placed_at)
+
+    def available_bakers(self, now: float) -> list[Baker]:
+        """Bakers who are not sick right now."""
+        sick = sick_bakers(self.events, now)
+        return [baker for baker in self.bakers if baker.name not in sick]
+
+    def preview_arrivals(
+        self, vehicle_name: str, stops: list[Position], now: float
+    ) -> list[float]:
+        """Arrival times for a trip, without sending the vehicle (test drive)."""
+        vehicle = replace(self.find_vehicle(vehicle_name))  # copy
+        return self.drive(vehicle, stops, now)
+
+    def drive(self, vehicle: Vehicle, stops: list[Position], now: float) -> list[float]:
+        """Drive a trip with the events that are active when it leaves."""
+        jam, slowdown = self.road_conditions(vehicle.name, now)
+        return vehicle.deliver(stops, now, jam=jam, slowdown=slowdown)
+
+    def road_conditions(self, vehicle_name: str, now: float) -> tuple[bool, float]:
+        """Traffic jam yes/no and extra slowdown for a vehicle right now."""
+        jam = is_active(self.events, "traffic jam", now)
+        return jam, extra_slowdown(self.events, vehicle_name, now)
 
     def find_order(self, order_id: int) -> Order:
         for order in self.orders:
@@ -218,6 +283,8 @@ class Shift:
         order = self.find_order(order_id)
         if now < order.placed_at:
             raise ValueError(f"Order {order_id} has not been placed yet")
+        if baker_name in sick_bakers(self.events, now):
+            raise ValueError(f"{baker_name} is sick right now")
         self.costs += INGREDIENT_COST
         pizza = self.find_baker(baker_name).bake(order.kind, now, self.rng)
         if pizza is None:
@@ -227,7 +294,7 @@ class Shift:
         return True
 
     def dispatch(
-        self, vehicle_name: str, order_ids: list[int], now: float, jam: bool = False
+        self, vehicle_name: str, order_ids: list[int], now: float
     ) -> list[float]:
         """Send a vehicle with ready pizzas. Returns the payment for each pizza."""
         for order_id in order_ids:
@@ -237,7 +304,7 @@ class Shift:
                 raise ValueError(f"Pizza for order {order_id} is still in the oven")
         vehicle = self.find_vehicle(vehicle_name)
         stops = [self.find_order(order_id).address for order_id in order_ids]
-        arrivals = vehicle.deliver(stops, now, jam)
+        arrivals = self.drive(vehicle, stops, now)
         payments = []
         for order_id, arrival in zip(order_ids, arrivals):
             pizza = self.ready.pop(order_id)

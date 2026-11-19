@@ -21,6 +21,7 @@ uv run main.py            # play the game
 uv run test_logic.py      # all logic tests
 uv run test_strategy.py   # computer strategy tests
 uv run test_ui.py         # UI helper and game action tests
+uv run test_events.py     # event tests
 uv run example_shift.py   # small example of the game logic
 uv run strategy.py        # computer plays one shift
 ```
@@ -35,7 +36,8 @@ uv run strategy.py        # computer plays one shift
 | `test_strategy.py` | 8 tests for the computer strategy and the tips | Carla | done |
 | `ui.py` | Map, vehicles, order list, buttons, results screen (pygame) | Carla | done |
 | `test_ui.py` | 6 tests for map helpers and game actions | Carla | done |
-| `events.py` | Random events (traffic jam, rain, rush hour, sick baker) | Helene / Linus | open |
+| `events.py` | Random events: traffic jam, rain, road works, sick baker, rush hour | Carla | done |
+| `test_events.py` | 7 tests for the events | Carla | done |
 | `main.py` | Starts the game | Carla | done |
 
 ## How to play
@@ -47,7 +49,20 @@ uv run strategy.py        # computer plays one shift
 | Send them | Press `B` Bike, `M` Motorbike or `C` Car (or click the vehicle) |
 | Pause / restart / quit | `P` / `R` / `Esc` |
 
-2 real seconds = 1 game minute (change `SECONDS_PER_GAME_MINUTE` in `ui.py`). 8 orders come in during the first 60 minutes, each in its own time slot, and the shift ends at minute 80 (about 2.5 minutes of real time). The green tip box and the green frame around a button recommend a baker or vehicle. The results screen compares you with the computer strategy on the same shift.
+2 real seconds = 1 game minute (change `SECONDS_PER_GAME_MINUTE` in `ui.py`). 8 orders come in during the first 60 minutes, each in its own time slot, and the shift ends at minute 80 (about 2.5 minutes of real time). The green tip box and the green frame around a button recommend a baker or vehicle. Orange bars under the map show active events. The results screen compares you with the computer strategy on the same shift.
+
+## Events
+Every shift has one of each event at a random time (same seed = same events). A trip is affected by the events that are active when it leaves the shop.
+
+| Event | Duration | Effect |
+|-------|----------|--------|
+| Traffic jam | 12 min | Car twice as slow, motorbike 20 % slower, bike not affected |
+| Rain | 15 min | Bike and motorbike 50 % slower (the map turns blue) |
+| Road works | 10 min | Detours: all vehicles 25 % slower |
+| Sick baker | 15 min | One baker cannot bake |
+| Rush hour | 12 min | 3 extra orders, at least 3 minutes apart |
+
+Burnt pizzas are not a timed event: every baker has a burn risk (Fast 20 %, Normal 10 %, Careful 2 %).
 
 ## Using the game logic (for the UI)
 Everything the UI needs is in the `Shift` class in `logic.py`. The UI only calls these methods – all rules and money are handled there.
@@ -59,8 +74,10 @@ Everything the UI needs is in the `Shift` class in `logic.py`. The UI only calls
 | Bake a pizza | `shift.bake(order_id, "Fast", now)` | `True` = ready, `False` = burnt |
 | Pizzas waiting at the shop | `shift.ready` | dict: order id → `Pizza` |
 | Warmth of a pizza | `pizza.temperature(now)` | 0–100 (%) |
-| Send a vehicle | `shift.dispatch("Car", [0, 1], now)` | list of payments (EUR) |
+| Send a vehicle | `shift.dispatch("Car", [0, 1], now)` | list of payments (EUR), events included |
 | Vehicle back at the shop? | `vehicle.busy_until <= now` | `True` / `False` |
+| Bakers who are not sick | `shift.available_bakers(now)` | list of `Baker` |
+| Active events | `active_events(shift.events, now)` (from `events.py`) | list of `Event` |
 | Final score | `shift.result()` | delivered, burnt, profit, rating, co2_kg |
 
 - Bakers: `"Fast"`, `"Normal"`, `"Careful"` · Vehicles: `"Bike"`, `"Motorbike"`, `"Car"`
@@ -97,6 +114,7 @@ All game values (prices, ingredient cost of 3 EUR, baking times, speeds, trip co
 | `ui.py`, `main.py`, `test_ui.py` | Claude wrote the pygame interface and its tests, and let a simulated player test a full shift without a window | Played the game ourselves; recalculated the test values (e.g. bike to (2, 0) leaves at 6, arrives at 9, 85 % warm, 12 EUR) |
 | Game balancing | Claude simulated 20 shifts per option (see below) | We decided: first faster vehicles, then after our own playtest slower game speed, 30-minute cool-down and fewer orders |
 | Tips in the game | Claude wrote `recommend_baker` and `recommend_vehicle` and simulated a player who follows them | Idea for tips came from our playtest; recalculated the test cases by hand |
+| `events.py`, `test_events.py` | Claude wrote the events, connected them to the shift and the UI, and re-ran the balancing simulation | Event list came from our game plan; recalculated the test cases by hand (e.g. car in a traffic jam: 2 blocks * 2 min = 4 min) |
 | Editor warnings | Mistral Vibe was asked to find the 3 type warnings and ran the tests | We did not use its result and fixed the warnings ourselves |
 | README | Claude drafted the structure and text | Checked that every statement matches what actually happened |
 
@@ -128,3 +146,4 @@ All game values (prices, ingredient cost of 3 EUR, baking times, speeds, trip co
   - Tip box and green button frames that recommend a baker and a vehicle
 
   We checked the new values with 20 simulated shifts: the computer earns 45 EUR on average with 5.0 stars. A simulated player who follows the tips earns 51 EUR, beats the computer in 19 of 20 shifts and produces about half the CO₂.
+- **Events added:** with all five events (and 3 extra rush hour orders) we simulated 20 shifts again: the computer earns 45 EUR on average with 4.5 stars; a player who follows the tips earns 57 EUR and wins 18 of 20 shifts.

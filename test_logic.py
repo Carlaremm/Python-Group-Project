@@ -118,8 +118,8 @@ def test_co2():
 
 
 def make_test_shift() -> Shift:
-    """A shift with hand-made orders and a baker who never burns anything."""
-    shift = Shift(seed=1)
+    """A shift with hand-made orders, no events and a baker who never burns."""
+    shift = Shift(seed=1, with_events=False)
     shift.bakers = [Baker(name="Test", speed=1.0, burn_risk=0)]
     shift.orders = [
         Order(id=0, kind="Salami", address=(2, 0), placed_at=0),
@@ -185,7 +185,8 @@ def test_shift_rules():
 
 def test_orders_spread_out():
     for seed in range(1, 21):
-        times = [order.placed_at for order in Shift(seed=seed).orders]
+        orders = Shift(seed=seed, with_events=False).orders  # no rush hour
+        times = [order.placed_at for order in orders]
         assert len(times) == 8
         assert all(b - a >= 3 for a, b in zip(times, times[1:]))  # no pile-up
 

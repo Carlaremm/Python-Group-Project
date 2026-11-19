@@ -5,8 +5,6 @@ first), then send each pizza alone with the fastest vehicle that is free.
 No batching, no planning ahead.
 """
 
-from dataclasses import replace
-
 from logic import PIZZA_TYPES, Baker, Shift, Vehicle
 
 MAX_ATTEMPTS = 5  # give up on an order after 5 burnt pizzas
@@ -49,7 +47,7 @@ def recommend_vehicle(
     for vehicle in shift.vehicles:
         if vehicle.busy_until > now or vehicle.capacity < len(order_ids):
             continue
-        arrivals = replace(vehicle).deliver(stops, now)  # test drive on a copy
+        arrivals = shift.preview_arrivals(vehicle.name, stops, now)  # test drive
         coldest = min(p.temperature(t) for p, t in zip(pizzas, arrivals))
         options.append((vehicle, coldest))
     if not options:
@@ -67,7 +65,7 @@ def play_computer(shift: Shift) -> dict[str, float]:
     for order in sorted(shift.orders, key=lambda o: o.placed_at):
         now = order.placed_at
         for _ in range(MAX_ATTEMPTS):
-            baker = min(shift.bakers, key=lambda b: b.busy_until)
+            baker = min(shift.available_bakers(now), key=lambda b: b.busy_until)
             if shift.bake(order.id, baker.name, now):
                 break  # pizza is ready, no need to bake again
         if order.id not in shift.ready:

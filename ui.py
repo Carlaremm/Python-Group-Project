@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 import pygame
 
+from events import active_events
 from logic import SHOP, Position, Shift, Vehicle
 from strategy import play_computer, recommend_baker, recommend_vehicle
 
@@ -20,7 +21,7 @@ CELL = 52  # pixels per block
 MARGIN = 24
 MAP_SIZE = (2 * GRID + 1) * CELL
 PANEL_X = MARGIN * 2 + MAP_SIZE
-WIDTH, HEIGHT = 1200, MAP_SIZE + 2 * MARGIN + 40
+WIDTH, HEIGHT = 1200, MAP_SIZE + 2 * MARGIN + 60
 
 BAKER_KEYS = {pygame.K_1: "Fast", pygame.K_2: "Normal", pygame.K_3: "Careful"}
 VEHICLE_KEYS = {pygame.K_b: "Bike", pygame.K_m: "Motorbike", pygame.K_c: "Car"}
@@ -38,6 +39,8 @@ BLUE = (60, 110, 200)
 SHOP_COLOUR = (180, 40, 40)
 SELECTED = (30, 30, 30)
 TIP_BOX = (225, 242, 228)
+EVENT_BOX = (253, 235, 210)
+RAIN_TINT = (225, 235, 248)
 
 
 # ---------- helpers without pygame (tested in test_ui.py) ----------
@@ -188,7 +191,9 @@ class Game:
         except ValueError as error:
             self.message = str(error)
             return
-        points = route_waypoints(stops, self.now, vehicle.minutes_per_block)
+        jam, slowdown = self.shift.road_conditions(vehicle_name, self.now)
+        minutes = vehicle.travel_minutes(jam, slowdown)
+        points = route_waypoints(stops, self.now, minutes)
         self.trips.append(Trip(vehicle=vehicle_name, points=points))
         arrivals = arrival_times(points, len(stops))
         for order_id, payment, arrival in zip(self.selected, payments, arrivals):
@@ -209,7 +214,8 @@ class Game:
         """Advice for the player: text, recommended baker, recommended vehicle."""
         if self.bake_target is not None:
             kind = self.shift.find_order(self.bake_target).kind
-            baker = recommend_baker(self.shift.bakers, kind, self.now)
+            bakers = self.shift.available_bakers(self.now)
+            baker = recommend_baker(bakers, kind, self.now)
             return f"Tip: bake #{self.bake_target} with {baker.name}.", baker.name, None
         if self.selected:
             vehicle, reason = recommend_vehicle(self.shift, self.selected, self.now)
@@ -229,6 +235,14 @@ class Game:
             )
         if waiting:
             return f"Next: click order #{waiting[0]} (red) to bake it.", None, None
+        in_oven = [i for i, s in statuses.items() if s == "oven"]
+        if in_oven:
+            ready_at = self.shift.ready[in_oven[0]].ready_at
+            return (
+                f"Wait: pizza #{in_oven[0]} is ready at minute {ready_at:.0f}.",
+                None,
+                None,
+            )
         return "Waiting for new orders ...", None, None
 
     def profit(self) -> float:
@@ -273,6 +287,17 @@ class Screen:
         pygame.display.flip()
 
     def draw_map(self, game: Game) -> None:
+        events = active_events(game.shift.events, game.now)
+        if any(event.kind == "rain" for event in events):
+            pygame.draw.rect(
+                self.surface, RAIN_TINT, (MARGIN, MARGIN, MAP_SIZE, MAP_SIZE)
+            )
+        for i, event in enumerate(events[:3]):
+            y = MARGIN + MAP_SIZE + 4 + i * 20
+            box = pygame.Rect(MARGIN, y, MAP_SIZE, 18)
+            pygame.draw.rect(self.surface, EVENT_BOX, box, border_radius=4)
+            words = f"{event.description()} (until minute {event.end:.0f})"
+            self.text(words, MARGIN + 6, y + 2, TEXT, self.small)
         for i in range(-GRID, GRID + 1):  # streets run through the block centres
             x, _ = grid_to_pixel((i, 0))
             _, y = grid_to_pixel((0, i))
@@ -315,8 +340,11 @@ class Screen:
 
         tip_text, tip_baker, tip_vehicle = game.tip()
         self.text("Bakers (keys 1-3)", x, 372)
+        available = game.shift.available_bakers(game.now)
         for i, baker in enumerate(game.shift.bakers):
             free = "free" if baker.busy_until <= game.now else f"{baker.busy_until:.0f}"
+            if baker not in available:
+                free = "sick"
             label = f"{i + 1} {baker.name} ({free})"
             tip = baker.name == tip_baker
             self.button(label, x + i * 180, 396, "baker", baker.name, tip)

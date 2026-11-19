@@ -10,8 +10,8 @@ from strategy import (
 
 
 def make_test_shift(baker_count: int) -> Shift:
-    """Hand-made orders and bakers who never burn anything."""
-    shift = Shift(seed=1)
+    """Hand-made orders, no events and bakers who never burn anything."""
+    shift = Shift(seed=1, with_events=False)
     shift.bakers = [
         Baker(name=f"Test{i}", speed=1.0, burn_risk=0) for i in range(baker_count)
     ]
@@ -56,8 +56,9 @@ def test_two_orders_two_vehicles():
 
 
 def test_full_shift_runs():
-    result = play_computer(Shift(seed=1))
-    assert result["delivered"] == 8  # every order delivered
+    shift = Shift(seed=1)  # with events: 8 normal + 3 rush hour orders
+    result = play_computer(shift)
+    assert result["delivered"] == len(shift.orders) == 11  # every order delivered
 
 
 def test_recommend_baker():
