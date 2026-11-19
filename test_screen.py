@@ -43,6 +43,17 @@ def test_click_order_on_map_and_baker_button():
     assert game.bake_target is None
 
 
+def test_start_screen_buttons():
+    screen = make_screen()
+    game = Game(seed=1)
+    screen.draw(game, started=False)
+    levels = {value: rect for rect, kind, value in screen.buttons if kind == "level"}
+    assert set(levels) == {"Easy", "Normal", "Hard"}
+    assert screen.handle_click(game, *levels["Hard"].center, menu=True) == "Hard"
+    start = next(rect for rect, kind, _ in screen.buttons if kind == "start")
+    assert screen.handle_click(game, *start.center, menu=True) == "start"
+
+
 if __name__ == "__main__":
     # run every function whose name starts with "test_"
     tests = [func for name, func in list(globals().items()) if name.startswith("test_")]

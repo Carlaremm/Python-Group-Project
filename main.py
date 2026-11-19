@@ -1,17 +1,28 @@
 """Start Pizza Rush: uv run main.py
 
-This file runs the game loop: read keys and clicks, move the clock, draw.
+This file runs the game loop: read keys and clicks, move the clock, draw,
+and save the highscore when a shift is over.
 """
 
 import pygame
 
+from highscores import add_score, top_scores
 from screen import HEIGHT, WIDTH, Screen
-from ui import SECONDS_PER_GAME_MINUTE, Game
+from ui import Game
 
 SEED = 1  # same seed = same shift; change it for a different shift
 
 BAKER_KEYS = {pygame.K_1: "Fast", pygame.K_2: "Normal", pygame.K_3: "Careful"}
 VEHICLE_KEYS = {pygame.K_b: "Bike", pygame.K_m: "Motorbike", pygame.K_c: "Car"}
+LEVEL_KEYS = {pygame.K_e: "Easy", pygame.K_n: "Normal", pygame.K_h: "Hard"}
+
+
+def save_highscore(game: Game) -> None:
+    """Save the finished shift once and load the top 5 for the results screen."""
+    level = game.level.name
+    game.highscore_place = add_score(level, game.shift.result(), game.seed)
+    game.highscores = top_scores(level)
+    game.score_saved = True
 
 
 def run(seed: int = SEED) -> None:
@@ -29,25 +40,40 @@ def run(seed: int = SEED) -> None:
             if event.type == pygame.QUIT:
                 running = False
             elif event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_ESCAPE:
+                key = event.key
+                if key == pygame.K_ESCAPE:
                     running = False
-                elif not started:
-                    started = event.key == pygame.K_SPACE
-                elif event.key == pygame.K_r:
-                    game = Game(seed=seed)
-                elif event.key == pygame.K_p:
+                elif not started:  # start screen: choose a level, then start
+                    if key in LEVEL_KEYS:
+                        game = Game(seed=seed, level=LEVEL_KEYS[key])
+                    started = key == pygame.K_SPACE
+                elif game.finished:  # results screen
+                    if key == pygame.K_r:
+                        game = Game(seed=seed, level=game.level.name)
+                    elif key == pygame.K_SPACE:
+                        game = Game(seed=seed, level=game.level.name)
+                        started = False
+                elif key == pygame.K_r:
+                    game = Game(seed=seed, level=game.level.name)
+                elif key == pygame.K_p:
                     game.paused = not game.paused
-                elif event.key in BAKER_KEYS and not game.finished:
-                    game.bake(BAKER_KEYS[event.key])
-                elif event.key in VEHICLE_KEYS and not game.finished:
-                    game.dispatch(VEHICLE_KEYS[event.key])
+                elif key in BAKER_KEYS:
+                    game.bake(BAKER_KEYS[key])
+                elif key in VEHICLE_KEYS:
+                    game.dispatch(VEHICLE_KEYS[key])
             elif event.type == pygame.MOUSEBUTTONDOWN:
                 if not started:
-                    started = True
+                    action = screen.handle_click(game, *event.pos, menu=True)
+                    if action == "start":
+                        started = True
+                    elif action:
+                        game = Game(seed=seed, level=action)
                 elif not game.finished:
                     screen.handle_click(game, *event.pos)
         if started:
-            game.advance(seconds / SECONDS_PER_GAME_MINUTE)
+            game.advance(seconds / game.level.seconds_per_minute)
+            if game.finished and not game.score_saved:
+                save_highscore(game)
         screen.draw(game, started)
     pygame.quit()
 

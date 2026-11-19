@@ -8,17 +8,41 @@ money are handled by the Shift class in logic.py.
 from dataclasses import dataclass
 from itertools import pairwise
 
+from highscores import Score
 from logic import SHOP, Position, Shift
 from strategy import play_computer, recommend_baker, recommend_vehicle
 
 # ---------- settings ----------
-SECONDS_PER_GAME_MINUTE = 2.0  # 2 real seconds = 1 game minute
 SHIFT_MINUTES = 60  # orders come in during the first 60 minutes
 END_MINUTE = 80  # the shift ends here, so late orders can still be delivered
 GRID = 5  # the map goes from -5 to 5 in both directions
 CELL = 56  # pixels per block
 MARGIN = 24  # pixels around the map
 MAP_SIZE = (2 * GRID + 1) * CELL
+
+
+ALL_EVENTS = ("traffic jam", "rain", "road works", "sick baker", "rush hour")
+
+
+@dataclass(frozen=True)
+class Level:
+    """One difficulty level."""
+
+    name: str
+    seconds_per_minute: float  # real seconds per game minute (higher = slower)
+    cool_down: float  # game minutes until a pizza is cold
+    orders: int  # normal orders (rush hour adds 3 more)
+    events: tuple[str, ...]  # which events can happen
+    description: str  # shown on the start screen
+
+
+LEVELS = {
+    "Easy": Level(
+        "Easy", 2.5, 40, 6, ("traffic jam", "rain"), "6 orders, warm for 40 min"
+    ),
+    "Normal": Level("Normal", 2.0, 30, 8, ALL_EVENTS, "8 orders, warm for 30 min"),
+    "Hard": Level("Hard", 1.5, 20, 10, ALL_EVENTS, "10 orders, warm for 20 min"),
+}
 
 
 # ---------- helpers without pygame (tested in test_ui.py) ----------
@@ -83,9 +107,10 @@ class Trip:
 class Game:
     """Game state for the screen: current minute, selection and messages."""
 
-    def __init__(self, seed: int = 1):
+    def __init__(self, seed: int = 1, level: str = "Normal"):
         self.seed = seed
-        self.shift = Shift(seed=seed)
+        self.level = LEVELS[level]
+        self.shift = self.make_shift()
         self.now = 0.0
         self.paused = False
         self.bake_target: int | None = None  # order chosen for baking
@@ -95,6 +120,9 @@ class Game:
         self.trips: list[Trip] = []
         self.message = "Click an order, then press 1, 2 or 3 to bake it."
         self.computer: dict[str, float] | None = None
+        self.score_saved = False  # set by main.py after saving the highscore
+        self.highscore_place: int | None = None  # 1-5, or None if not in top 5
+        self.highscores: list[Score] = []  # top 5 of this level
 
     # ----- state of one order -----
     def status(self, order_id: int) -> str:
@@ -188,7 +216,7 @@ class Game:
         self.now = min(END_MINUTE, self.now + minutes)
         self.trips = [t for t in self.trips if t.points[-1][1] > self.now]
         if self.finished and self.computer is None:
-            self.computer = play_computer(Shift(seed=self.seed))
+            self.computer = play_computer(self.make_shift())
 
     def tip(self) -> tuple[str, str | None, str | None]:
         """Advice for the player: text, recommended baker, recommended vehicle."""
@@ -224,6 +252,15 @@ class Game:
                 None,
             )
         return "Waiting for new orders ...", None, None
+
+    def make_shift(self) -> Shift:
+        """A new shift for this seed and level (also used for the computer)."""
+        return Shift(
+            seed=self.seed,
+            order_count=self.level.orders,
+            cool_down=self.level.cool_down,
+            event_kinds=list(self.level.events),
+        )
 
     def profit(self) -> float:
         return self.shift.revenue - self.shift.costs

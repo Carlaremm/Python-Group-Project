@@ -2,6 +2,8 @@
 
 > **Pitch:** Manage a pizza shop's kitchen and delivery fleet during a busy shift – deliver as many pizzas as possible before they go cold.
 
+![Pizza Rush in the middle of a shift: rain, rush hour and a baking tip](docs/screenshot.png)
+
 ## Team
 - Carla
 - Helene
@@ -18,11 +20,8 @@ At the end of the shift, a results screen shows pizzas delivered, profit, custom
 ```bash
 uv sync
 uv run main.py            # play the game
-uv run test_logic.py      # all logic tests
-uv run test_strategy.py   # computer strategy tests
-uv run test_ui.py         # UI helper and game action tests
-uv run test_events.py     # event tests
-uv run test_screen.py     # draws every screen once (no window)
+uv run pytest             # run all 49 tests at once
+uv run pytest -v          # the same, with every test name
 uv run example_shift.py   # small example of the game logic
 uv run strategy.py        # computer plays one shift
 ```
@@ -31,17 +30,22 @@ uv run strategy.py        # computer plays one shift
 | File | Purpose | Owner | Status |
 |------|---------|-------|--------|
 | `logic.py` | Pizzas, temperature, bakers, vehicles, orders, shift, scoring | Carla | done |
-| `test_logic.py` | 18 tests with hand-calculated expected values | Carla | done |
+| `test_logic.py` | 19 tests with hand-calculated expected values | Carla | done |
 | `example_shift.py` | Shows how to use `logic.py` | Carla | done |
 | `strategy.py` | Computer strategy (benchmark) and tips for the player | Carla | done |
 | `test_strategy.py` | 8 tests for the computer strategy and the tips | Carla | done |
 | `ui.py` | Game state for the screen: selection, trips, tips (no pygame) | Carla | done |
 | `screen.py` | Drawing (pygame): start screen, city map, side panel, results | Carla | done |
-| `test_screen.py` | 2 smoke tests: every screen is drawn, clicks work | Carla | done |
-| `test_ui.py` | 6 tests for map helpers and game actions | Carla | done |
+| `test_screen.py` | 3 smoke tests: every screen is drawn, clicks and level buttons work | Carla | done |
+| `test_ui.py` | 7 tests for map helpers, game actions and levels | Carla | done |
 | `events.py` | Random events: traffic jam, rain, road works, sick baker, rush hour | Carla | done |
 | `test_events.py` | 7 tests for the events | Carla | done |
-| `main.py` | Game loop: keys, clicks, clock (start with `uv run main.py`) | Carla | done |
+| `highscores.py` | Top 5 per level, saved in `highscores.json` | Carla | done |
+| `test_highscores.py` | 5 tests, each with its own temporary file | Carla | done |
+| `main.py` | Game loop: keys, clicks, clock, saving highscores (start with `uv run main.py`) | Carla | done |
+| `docs/screenshot.png` | Screenshot for this README | Carla | done |
+
+`highscores.json` is created by the game and is not in git (see `.gitignore`), so every player keeps their own list.
 
 ## How to play
 | Action | How |
@@ -51,8 +55,17 @@ uv run strategy.py        # computer plays one shift
 | Choose pizzas for a trip | Click green (ready) orders – the click order is the route order |
 | Send them | Press `B` Bike, `M` Motorbike or `C` Car (or click the vehicle) |
 | Pause / restart / quit | `P` / `R` / `Esc` |
+| Results screen | `R` same level again, `SPACE` back to the start screen |
 
-The game starts with a start screen that explains the rules – press SPACE. 2 real seconds = 1 game minute (change `SECONDS_PER_GAME_MINUTE` in `ui.py`). 8 orders come in during the first 60 minutes, each in its own time slot, and the shift ends at minute 80 (about 2.5 minutes of real time). The green tip box and the green frame around a button recommend a baker or vehicle. Orange bars under the map show active events. The results screen compares you with the computer strategy on the same shift.
+The start screen explains the rules. Choose a level with `E`, `N`, `H` (or click it) and press SPACE. Orders come in during the first 60 game minutes, each in its own time slot, and the shift ends at minute 80.
+
+| Level | Real seconds per game minute | Pizzas warm for | Orders | Events |
+|-------|------------------------------|-----------------|--------|--------|
+| Easy | 2.5 (shift ≈ 3.3 min) | 40 min | 6 | traffic jam, rain |
+| Normal | 2.0 (shift ≈ 2.7 min) | 30 min | 8 + 3 rush hour | all five |
+| Hard | 1.5 (shift = 2 min) | 20 min | 10 + 3 rush hour | all five |
+
+The levels are set in `LEVELS` in `ui.py`. After each shift the result is saved, and the results screen shows the top 5 of that level. The green tip box and the green frame around a button recommend a baker or vehicle. Orange bars under the map show active events. The results screen compares you with the computer strategy on the same shift.
 
 ## Events
 Every shift has one of each event at a random time (same seed = same events). A trip is affected by the events that are active when it leaves the shop.
@@ -118,6 +131,7 @@ All game values (prices, ingredient cost of 3 EUR, baking times, speeds, trip co
 | Game balancing | Claude simulated 20 shifts per option (see below) | We decided: first faster vehicles, then after our own playtest slower game speed, 30-minute cool-down and fewer orders |
 | Tips in the game | Claude wrote `recommend_baker` and `recommend_vehicle` and simulated a player who follows them | Idea for tips came from our playtest; recalculated the test cases by hand |
 | Design (`screen.py`, `main.py`, `test_screen.py`) | Claude redesigned the screens: start screen, side panel with cards, city map with houses, pizza and vehicle icons, results with bars | We chose which parts to redesign after our playtest and checked every screen ourselves |
+| Levels, highscores, pytest (`ui.py`, `highscores.py`, `main.py`, tests) | Claude wrote the levels, the highscore list and its tests, set up the tests for pytest and made the README screenshot; it simulated 20 shifts per level | We chose the features; checked the level values against the simulation and recalculated new test values by hand (e.g. Hard: Salami after 10 of 20 minutes = 50 % warm, 5 EUR) |
 | `events.py`, `test_events.py` | Claude wrote the events, connected them to the shift and the UI, and re-ran the balancing simulation | Event list came from our game plan; recalculated the test cases by hand (e.g. car in a traffic jam: 2 blocks * 2 min = 4 min) |
 | Editor warnings | Mistral Vibe was asked to find the 3 type warnings and ran the tests | We did not use its result and fixed the warnings ourselves |
 | README | Claude drafted the structure and text | Checked that every statement matches what actually happened |
@@ -153,3 +167,10 @@ All game values (prices, ingredient cost of 3 EUR, baking times, speeds, trip co
 - **Events added:** with all five events (and 3 extra rush hour orders) we simulated 20 shifts again: the computer earns 45 EUR on average with 4.5 stars; a player who follows the tips earns 57 EUR and wins 18 of 20 shifts.
 - **Linter warnings:** Zed (Ruff) flagged `zip(times, times[1:])`. We used the stricter Ruff rule set on all files and fixed 18 findings, e.g. `itertools.pairwise()` for successive pairs, `zip(..., strict=True)` so lists of different length raise an error, and `raise AssertionError` instead of `assert False` in tests.
 - **Redesign after playtest:** the screen felt confusing. We split drawing (`screen.py`) from game state (`ui.py`) and the game loop (`main.py`), and added a start screen with rules, cards in the side panel, status labels, pizza and vehicle icons, a city map with houses and parks, and a results screen with bars.
+- **Difficulty levels checked by simulation** (20 shifts per level; the simulated player follows the tips but sends every pizza alone, so it is a bit weaker than the one above that batches 2 pizzas):
+
+  | Level | Player (tips) | Computer | Player wins |
+  |-------|---------------|----------|-------------|
+  | Easy | 39 EUR, 5.0 ★ | 32 EUR, 5.0 ★ | 20 of 20 |
+  | Normal | 52 EUR, 4.6 ★ | 45 EUR, 4.5 ★ | 14 of 20 |
+  | Hard | 29 EUR, 3.9 ★ | 22 EUR, 3.8 ★ | 14 of 20 |

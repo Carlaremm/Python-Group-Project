@@ -12,6 +12,7 @@ from ui import (
     CELL,
     END_MINUTE,
     GRID,
+    LEVELS,
     MAP_SIZE,
     MARGIN,
     SHIFT_MINUTES,
@@ -57,6 +58,8 @@ STATUS_LABEL = {
 }
 BAKER_KEY = {"Fast": "1", "Normal": "2", "Careful": "3"}
 VEHICLE_KEY = {"Bike": "B", "Motorbike": "M", "Car": "C"}
+LEVEL_KEY = {"Easy": "E", "Normal": "N", "Hard": "H"}
+LEVEL_COLOUR = {"Easy": BASIL, "Normal": CHEESE, "Hard": TOMATO}
 
 
 class Screen:
@@ -133,7 +136,7 @@ class Screen:
         self.buttons = []
         self.surface.fill(CREAM)
         if not started:
-            self.draw_start()
+            self.draw_start(game)
         elif game.finished:
             self.draw_results(game)
         else:
@@ -142,15 +145,15 @@ class Screen:
             self.draw_panel(game)
         pygame.display.flip()
 
-    def draw_start(self) -> None:
+    def draw_start(self, game: Game) -> None:
         centre = WIDTH // 2
-        self.draw_pizza(centre - 190, 92, BASIL, size=1.8)
-        self.text("Pizza Rush", centre + 30, 62, TOMATO, 84, True, center=True)
+        self.draw_pizza(centre - 190, 74, BASIL, size=1.8)
+        self.text("Pizza Rush", centre + 30, 44, TOMATO, 84, True, center=True)
         self.text(
             "Run the kitchen and the delivery fleet of a Hamburg pizzeria "
             "for one busy shift.",
             centre,
-            150,
+            128,
             MUTED,
             26,
             center=True,
@@ -160,27 +163,24 @@ class Screen:
                 "1  Bake",
                 TOMATO,
                 [
-                    "Click a red order.",
-                    "Press 1, 2 or 3 for a baker.",
-                    "Fast bakes quickly but burns",
-                    "20 % of pizzas, Careful only 2 %.",
+                    "Click a red order, then",
+                    "press 1, 2 or 3 for a baker.",
+                    "Fast burns 20 %, Careful 2 %.",
                 ],
             ),
             (
                 "2  Deliver",
                 BASIL,
                 [
-                    "Click green (ready) pizzas.",
-                    "Several clicks = one trip.",
-                    "Press B, M or C to send",
-                    "the bike, motorbike or car.",
+                    "Click green (ready) pizzas:",
+                    "several clicks = one trip.",
+                    "Send with B, M or C.",
                 ],
             ),
             (
                 "3  Keep it warm",
                 CHEESE,
                 [
-                    "Pizzas are cold after 30 minutes.",
                     "Warm: full price + tip.",
                     "Lukewarm: half price.",
                     "Cold: no money.",
@@ -190,24 +190,41 @@ class Screen:
         width, gap = 360, 30
         left = centre - (3 * width + 2 * gap) // 2
         for i, (title, colour, lines) in enumerate(steps):
-            rect = pygame.Rect(left + i * (width + gap), 210, width, 200)
+            rect = pygame.Rect(left + i * (width + gap), 172, width, 160)
             self.card(rect)
             pygame.draw.rect(self.surface, colour, (rect.x, rect.y, 8, rect.height))
-            self.text(title, rect.x + 26, rect.y + 20, colour, 32, True)
+            self.text(title, rect.x + 26, rect.y + 18, colour, 32, True)
             for j, line in enumerate(lines):
-                self.text(line, rect.x + 26, rect.y + 70 + j * 28, INK, 23)
+                self.text(line, rect.x + 26, rect.y + 64 + j * 28, INK, 23)
+        self.text("Choose a level", centre, 352, INK, 28, True, center=True)
+        for i, level in enumerate(LEVELS.values()):
+            box = pygame.Rect(left + i * (width + gap), 386, width, 70)
+            chosen = level.name == game.level.name
+            colour = LEVEL_COLOUR[level.name]
+            pygame.draw.rect(self.surface, CARD, box, border_radius=12)
+            frame = 4 if chosen else 2
+            pygame.draw.rect(
+                self.surface, colour if chosen else BORDER, box, frame, border_radius=12
+            )
+            title = f"{LEVEL_KEY[level.name]}  {level.name}"
+            self.text(title, box.x + 20, box.y + 12, colour, 28, True)
+            if chosen:
+                self.pill("selected", box.right - 100, box.y + 14, colour)
+            self.text(level.description, box.x + 20, box.y + 44, MUTED, 20)
+            self.buttons.append((box, "level", level.name))
         notes = [
             "Watch out for traffic jams, rain, road works, a sick baker and rush hour.",
-            "The green TIP frame recommends a baker and a vehicle.",
-            "At the end you are compared with the computer: it bakes at once and "
-            "sends every pizza alone with the fastest vehicle.",
+            "The green TIP frame recommends a baker and a vehicle. "
+            "At the end you play against the computer.",
         ]
         for i, note in enumerate(notes):
-            self.text(note, centre, 450 + i * 32, INK, 24, center=True)
-        rect = pygame.Rect(centre - 190, 580, 380, 56)
+            self.text(note, centre, 484 + i * 30, INK, 23, center=True)
+        rect = pygame.Rect(centre - 190, 566, 380, 56)
         pygame.draw.rect(self.surface, TOMATO, rect, border_radius=28)
-        self.text("Press SPACE to start", centre, 597, CARD, 30, True, center=True)
-        self.text("P pause   R restart   Esc quit", centre, 660, MUTED, 20, center=True)
+        self.text("Press SPACE to start", centre, 583, CARD, 30, True, center=True)
+        self.buttons.append((rect, "start", ""))
+        hint = "E / N / H choose a level   P pause   R restart   Esc quit"
+        self.text(hint, centre, 646, MUTED, 20, center=True)
 
     # ---------- the city map ----------
     def draw_map(self, game: Game) -> None:
@@ -323,7 +340,9 @@ class Screen:
         self.card(rect)
         paused = "   PAUSED" if game.paused else ""
         clock = f"Minute {game.now:.0f} / {END_MINUTE}{paused}"
-        self.text(clock, rect.x + 16, rect.y + 14, INK, 30, True)
+        width = self.text(clock, rect.x + 16, rect.y + 14, INK, 30, True)
+        level = game.level.name
+        self.pill(level, rect.x + 30 + width, rect.y + 18, LEVEL_COLOUR[level])
         bar = pygame.Rect(rect.x + 16, rect.y + 52, 300, 12)
         pygame.draw.rect(self.surface, BORDER, bar, border_radius=6)
         done = bar.copy()
@@ -431,13 +450,22 @@ class Screen:
         computer = game.computer or player
         won = player["profit"] > computer["profit"]
         centre = WIDTH // 2
-        self.text("Shift over!", centre, 40, INK, 64, True, center=True)
-        banner = pygame.Rect(centre - 300, 110, 600, 60)
+        title = f"Shift over!  ({game.level.name})"
+        self.text(title, centre, 30, INK, 60, True, center=True)
+        banner = pygame.Rect(centre - 300, 96, 600, 56)
         pygame.draw.rect(
-            self.surface, BASIL if won else TOMATO, banner, border_radius=30
+            self.surface, BASIL if won else TOMATO, banner, border_radius=28
         )
         verdict = "You beat the computer!" if won else "The computer wins this time."
-        self.text(verdict, centre, 126, CARD, 34, True, center=True)
+        self.text(verdict, centre, 110, CARD, 34, True, center=True)
+        self.draw_comparison(player, computer, pygame.Rect(40, 180, 760, 440))
+        self.draw_highscores(game, pygame.Rect(820, 180, 420, 440))
+        footer = "R = same level again     SPACE = menu     Esc = quit"
+        self.text(footer, centre, 650, MUTED, 24, center=True)
+
+    def draw_comparison(
+        self, player: dict[str, float], computer: dict[str, float], card: pygame.Rect
+    ) -> None:
         rows = [
             ("Profit", "profit", "{:.2f} EUR", "higher is better"),
             ("Pizzas delivered", "delivered", "{:.0f}", "higher is better"),
@@ -445,44 +473,69 @@ class Screen:
             ("CO2", "co2_kg", "{:.1f} kg", "lower is better"),
             ("Pizzas burnt", "burnt", "{:.0f}", "lower is better"),
         ]
-        card = pygame.Rect(centre - 420, 200, 840, 400)
-        self.card(card)
-        self.pill("You", card.right - 230, card.y + 20, TOMATO)
-        self.pill("Computer", card.right - 160, card.y + 20, MUTED)
+        self.card(card, "You vs. computer")
+        self.pill("You", card.right - 200, card.y + 16, TOMATO)
+        self.pill("Computer", card.right - 130, card.y + 16, MUTED)
         for i, (label, key, form, hint) in enumerate(rows):
-            y = card.y + 60 + i * 66
-            self.text(label, card.x + 30, y + 4, INK, 26, True)
-            self.text(hint, card.x + 30, y + 30, MUTED, 17)
+            y = card.y + 64 + i * 74
+            self.text(label, card.x + 24, y + 4, INK, 25, True)
+            self.text(hint, card.x + 24, y + 30, MUTED, 17)
             biggest = max(abs(player[key]), abs(computer[key]), 1)
             for j, (values, colour) in enumerate([(player, TOMATO), (computer, MUTED)]):
                 value = values[key]
                 bar_y = y + 4 + j * 24
-                length = max(4, int(330 * abs(value) / biggest))
-                pygame.draw.rect(
-                    self.surface,
-                    colour,
-                    (card.x + 280, bar_y, length, 18),
-                    border_radius=9,
-                )
+                length = max(4, int(300 * abs(value) / biggest))
+                bar = pygame.Rect(card.x + 250, bar_y, length, 18)
+                pygame.draw.rect(self.surface, colour, bar, border_radius=9)
                 words = form.format(value)
-                self.text(words, card.x + 290 + length, bar_y + 1, INK, 20, True)
-        self.text(
-            "Press R to play again or Esc to quit.", centre, 630, MUTED, 24, center=True
-        )
+                self.text(words, bar.right + 10, bar_y + 1, INK, 20, True)
+
+    def draw_highscores(self, game: Game, card: pygame.Rect) -> None:
+        self.card(card, f"Top 5  ({game.level.name})")
+        place = game.highscore_place
+        if place is not None:
+            self.pill(f"New highscore: place {place}!", card.x + 16, card.y + 48, BASIL)
+        if not game.highscores:
+            self.text("No scores yet.", card.x + 20, card.y + 90, MUTED)
+        for i, score in enumerate(game.highscores):
+            y = card.y + 84 + i * 68
+            row = pygame.Rect(card.x + 12, y, card.width - 24, 60)
+            if i + 1 == place:
+                pygame.draw.rect(self.surface, TIP_BOX, row, border_radius=10)
+            self.text(f"{i + 1}.", row.x + 10, y + 10, INK, 30, True)
+            profit = f"{score['profit']:.2f} EUR"
+            self.text(profit, row.x + 52, y + 8, INK, 26, True)
+            details = (
+                f"{score['rating']:.1f} stars · {score['delivered']} pizzas · "
+                f"{score['co2_kg']:.1f} kg CO2"
+            )
+            self.text(details, row.x + 52, y + 34, MUTED, 17)
+            self.text(score["date"], row.right - 120, y + 12, MUTED, 17)
 
     # ---------- clicks ----------
-    def handle_click(self, game: Game, x: int, y: int) -> None:
+    def handle_click(self, game: Game, x: int, y: int, menu: bool = False) -> str:
+        """Pass a click to the game. Returns "start", a level name or "".
+
+        menu=True on the start screen: only the buttons count, not the map.
+        """
         for rect, kind, value in self.buttons:
             if rect.collidepoint(x, y):
+                if kind == "start":
+                    return "start"
+                if kind == "level":
+                    return value
                 if kind == "order":
                     game.click_order(int(value))
                 elif kind == "baker":
                     game.bake(value)
                 elif kind == "vehicle":
                     game.dispatch(value)
-                return
+                return ""
+        if menu:
+            return ""
         position = pixel_to_grid(x, y)
         for order_id in game.visible_orders():
             if game.shift.find_order(order_id).address == position:
                 game.click_order(order_id)
-                return
+                return ""
+        return ""

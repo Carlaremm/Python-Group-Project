@@ -22,6 +22,12 @@ def test_payment():
     assert pizza.payment(30) == 0  # cold: nothing
 
 
+def test_shorter_cool_down():
+    pizza = Pizza(kind="Salami", ready_at=0, cool_down=20)  # Hard level
+    assert pizza.temperature(10) == 50  # 10 of 20 minutes gone
+    assert pizza.payment(10) == 5  # lukewarm: 10 / 2
+
+
 def test_ready_later():
     pizza = Pizza(kind="Margherita", ready_at=30)  # baked at minute 30
     assert pizza.temperature(36) == 80  # 6 of 30 minutes waiting

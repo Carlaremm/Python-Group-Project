@@ -25,11 +25,12 @@ PIZZA_TYPES = {
 class Pizza:
     kind: str
     ready_at: float  # game minute when the pizza left the oven
+    cool_down: float = COOL_DOWN_MINUTES  # minutes until it is cold
 
     def temperature(self, now: float) -> float:
-        """Warmth in percent: 100 when fresh, 0 after COOL_DOWN_MINUTES."""
+        """Warmth in percent: 100 when fresh, 0 after cool_down minutes."""
         minutes_waiting = now - self.ready_at
-        warmth = 100 - minutes_waiting / COOL_DOWN_MINUTES * 100
+        warmth = 100 - minutes_waiting / self.cool_down * 100
         return max(0, min(100, warmth))
 
     def payment(self, now: float) -> float:
@@ -50,14 +51,20 @@ class Baker:
     burn_risk: float  # chance that a pizza burns, 0.1 = 10 %
     busy_until: float = 0  # game minute when the oven is free again
 
-    def bake(self, kind: str, now: float, rng: random.Random) -> Pizza | None:
+    def bake(
+        self,
+        kind: str,
+        now: float,
+        rng: random.Random,
+        cool_down: float = COOL_DOWN_MINUTES,
+    ) -> Pizza | None:
         """Bake one pizza. Returns the pizza, or None if it burnt."""
         start = max(now, self.busy_until)  # wait if the oven is still busy
         bake_time = PIZZA_TYPES[kind]["bake_minutes"] * self.speed
         self.busy_until = start + bake_time
         if rng.random() < self.burn_risk:
             return None  # burnt: oven time is lost, pizza must be baked again
-        return Pizza(kind=kind, ready_at=self.busy_until)
+        return Pizza(kind=kind, ready_at=self.busy_until, cool_down=cool_down)
 
 
 def make_bakers() -> list[Baker]:
@@ -81,7 +88,7 @@ def distance(a: Position, b: Position) -> int:
 
 def route_blocks(stops: list[Position]) -> int:
     """Blocks for a full trip: shop -> all stops in order -> back to shop."""
-    path = [SHOP] + stops + [SHOP]
+    path = [SHOP, *stops, SHOP]
     return sum(distance(path[i], path[i + 1]) for i in range(len(path) - 1))
 
 
@@ -201,23 +208,30 @@ def stars_for(temperature: float) -> int:
 
 
 class Shift:
-    """One game: all orders, bakers, vehicles and the money."""
+    """One game: all orders, bakers, vehicles and the money.
+
+    order_count, cool_down and event_kinds set the difficulty (see LEVELS in
+    ui.py). event_kinds=None means all five events.
+    """
 
     def __init__(
         self,
         seed: int = 1,
         order_count: int = 8,
+        cool_down: float = COOL_DOWN_MINUTES,
+        event_kinds: list[str] | None = None,
         shift_minutes: int = 60,
         with_events: bool = True,
     ):
         self.rng = random.Random(seed)  # same seed = same shift every time
+        self.cool_down = cool_down
         self.bakers = make_bakers()
         self.vehicles = make_vehicles()
         self.orders = make_orders(self.rng, order_count, shift_minutes)
         self.events: list[Event] = []
         if with_events:
             names = [baker.name for baker in self.bakers]
-            self.events = make_events(self.rng, shift_minutes, names)
+            self.events = make_events(self.rng, shift_minutes, names, event_kinds)
             self.add_rush_hour_orders()
         self.ready: dict[int, Pizza] = {}  # order id -> pizza waiting at the shop
         self.revenue = 0.0
@@ -286,7 +300,8 @@ class Shift:
         if baker_name in sick_bakers(self.events, now):
             raise ValueError(f"{baker_name} is sick right now")
         self.costs += INGREDIENT_COST
-        pizza = self.find_baker(baker_name).bake(order.kind, now, self.rng)
+        baker = self.find_baker(baker_name)
+        pizza = baker.bake(order.kind, now, self.rng, self.cool_down)
         if pizza is None:
             self.burnt += 1
             return False
@@ -306,7 +321,7 @@ class Shift:
         stops = [self.find_order(order_id).address for order_id in order_ids]
         arrivals = self.drive(vehicle, stops, now)
         payments = []
-        for order_id, arrival in zip(order_ids, arrivals):
+        for order_id, arrival in zip(order_ids, arrivals, strict=True):
             pizza = self.ready.pop(order_id)
             payments.append(pizza.payment(arrival))
             self.stars.append(stars_for(pizza.temperature(arrival)))

@@ -81,6 +81,16 @@ def test_vehicle_must_be_home():
     assert "on a tour" in game.message
 
 
+def test_levels():
+    easy = Game(seed=1, level="Easy")
+    assert len(easy.shift.orders) == 6  # no rush hour on Easy
+    assert {e.kind for e in easy.shift.events} == {"traffic jam", "rain"}
+    hard = Game(seed=1, level="Hard")
+    assert len(hard.shift.orders) == 10 + 3  # 10 orders + 3 rush hour orders
+    assert hard.shift.cool_down == 20
+    assert hard.computer is None  # the computer only plays at the end
+
+
 if __name__ == "__main__":
     # run every function whose name starts with "test_"
     tests = [func for name, func in list(globals().items()) if name.startswith("test_")]

@@ -46,11 +46,19 @@ class Event:
 
 
 def make_events(
-    rng: random.Random, shift_minutes: int, baker_names: list[str]
+    rng: random.Random,
+    shift_minutes: int,
+    baker_names: list[str],
+    kinds: list[str] | None = None,
 ) -> list[Event]:
-    """One event of each kind at a random time, sorted by start."""
+    """One event of each kind at a random time, sorted by start.
+
+    kinds: which events to use, None = all of them.
+    """
     events = []
     for kind, duration in DURATION.items():
+        if kinds is not None and kind not in kinds:
+            continue
         start = rng.randint(5, shift_minutes - duration)
         target = rng.choice(baker_names) if kind == "sick baker" else ""
         events.append(
