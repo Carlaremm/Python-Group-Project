@@ -1,6 +1,7 @@
 """Tests for the helper functions and game actions in ui.py (no window needed)."""
 
 from logic import Baker, Order, Shift
+from roads import road
 from ui import (
     CELL,
     MARGIN,
@@ -32,7 +33,15 @@ def test_route_waypoints():
     assert points[1] == ((2, 0), 11.5)  # corner after 2 blocks
     assert points[2] == ((2, 3), 13.75)  # customer after 5 blocks
     assert points[-1] == ((0, 0), 17.5)  # back home after 10 blocks
-    assert arrival_times(points, 1) == [13.75]
+    assert arrival_times(points, [(2, 3)]) == [13.75]
+
+
+def test_route_around_closed_road():
+    closed = frozenset({road((1, 0), (2, 0))})
+    points = route_waypoints([(3, 0)], start=0, minutes_per_block=1, closed=closed)
+    # detour (0,0)-(1,0)-(1,1)-(2,1)-(3,1)-(3,0): 5 blocks instead of 3
+    assert arrival_times(points, [(3, 0)]) == [5]
+    assert points[-1][1] > 5 + 3  # the way back is longer too
 
 
 def test_position_at():
@@ -59,11 +68,11 @@ def test_play_one_order():
     game.advance(6)
     assert game.status(0) == "ready"
     game.click_order(0)
-    game.dispatch("Bike")  # 2 blocks * 1.5 min -> arrives at minute 9
+    game.dispatch("Bike")  # 2 blocks * 1 min -> arrives at minute 8
     assert game.status(0) == "on way"
     game.advance(3)
     assert game.status(0) == "delivered"
-    assert game.delivered[0] == 12  # 3 minutes waiting -> 90 % warm
+    assert game.delivered[0] == 12  # 2 minutes waiting -> 93 % warm
 
 
 def test_vehicle_must_be_home():
@@ -74,7 +83,7 @@ def test_vehicle_must_be_home():
         game.bake("Test")
     game.advance(12)  # both pizzas ready
     game.click_order(0)
-    game.dispatch("Bike")  # bike away until 12 + 4 * 1.5 = 18
+    game.dispatch("Bike")  # bike away until 12 + 4 * 1 = 16
     game.click_order(1)
     game.dispatch("Bike")
     assert 1 not in game.delivered  # refused, bike is not back yet
@@ -83,12 +92,22 @@ def test_vehicle_must_be_home():
 
 def test_levels():
     easy = Game(seed=1, level="Easy")
-    assert len(easy.shift.orders) == 6  # no rush hour on Easy
-    assert {e.kind for e in easy.shift.events} == {"traffic jam", "rain"}
+    assert len(easy.shift.orders) == 8 + 3  # 8 orders + 3 during rush hour
+    assert easy.shift.cool_down == 40
+    assert len(easy.shift.events) == 6  # one of each event
+    normal = Game(seed=1, level="Normal")
+    assert len(normal.shift.orders) == 10 + 3
+    assert normal.shift.cool_down == 30
     hard = Game(seed=1, level="Hard")
-    assert len(hard.shift.orders) == 10 + 3  # 10 orders + 3 rush hour orders
-    assert hard.shift.cool_down == 20
+    assert len(hard.shift.orders) == 13 + 4  # more orders ...
+    assert hard.shift.cool_down == 30  # ... but pizzas do not cool faster
+    accidents = [e for e in hard.shift.events if e.kind == "accident"]
+    assert len(accidents) == 2  # and two accidents
     assert hard.computer is None  # the computer only plays at the end
+    for game, limit in ((easy, 5), (normal, 6), (hard, 7)):
+        for order in game.shift.orders:  # customers live close to the shop
+            x, y = order.address
+            assert abs(x) + abs(y) <= limit
 
 
 if __name__ == "__main__":

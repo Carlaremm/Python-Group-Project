@@ -37,8 +37,8 @@ def test_one_order():
     shift = make_test_shift(baker_count=1)
     shift.orders = shift.orders[:1]
     result = play_computer(shift)
-    # Salami 0 -> 6, motorbike: 2 blocks * 0.75 = 1.5 min -> arrives 7.5
-    # waited 1.5 min -> 95 % warm -> 10 + 2 tip = 12
+    # Salami 0 -> 6, motorbike: 2 blocks * 0.5 = 1 min -> arrives 7
+    # waited 1 min -> 97 % warm -> 10 + 2 tip = 12
     assert result["delivered"] == 1
     assert result["profit"] == 12 - 3 - 3  # revenue - ingredients - motorbike
     assert result["co2_kg"] == 0.2  # 4 blocks * 50 g
@@ -48,8 +48,8 @@ def test_two_orders_two_vehicles():
     shift = make_test_shift(baker_count=2)
     result = play_computer(shift)
     # both bakers: Salami 0 -> 6
-    # order 0: motorbike (fastest), arrives 6 + 2*0.75 = 7.5 -> 12 EUR
-    # order 1: motorbike busy until 9 -> car, arrives 6 + 1*1 = 7 -> 12 EUR
+    # order 0: motorbike (fastest), arrives 6 + 2*0.5 = 7 -> 12 EUR
+    # order 1: motorbike busy until 8 -> car, arrives 6 + 1*0.75 = 6.75 -> 12 EUR
     assert result["delivered"] == 2
     assert result["profit"] == 24 - 6 - 3 - 5
     assert result["co2_kg"] == 0.5  # motorbike 200 g + car 300 g
@@ -73,7 +73,7 @@ def test_recommend_baker():
 def test_recommend_vehicle_warm_and_cheap():
     shift = make_test_shift(baker_count=1)
     shift.bake(0, "Test0", now=0)  # Salami ready at 6
-    # bike: 2 blocks * 1.5 = 3 min -> 90 % warm, and it is the cheapest
+    # bike: 2 blocks * 1 = 2 min -> 93 % warm, and it is the cheapest
     vehicle, reason = recommend_vehicle(shift, [0], now=6)
     assert vehicle is not None and vehicle.name == "Bike"
     assert "cheapest" in reason
@@ -85,8 +85,8 @@ def test_recommend_vehicle_capacity():
     for order_id in (0, 1, 2):
         shift.bake(order_id, "Test0", now=0)  # ready at 6, 12 and 18
     # 3 pizzas: the bike only carries 2. Pizza 0 has waited since minute 6:
-    # motorbike reaches it at 18 + 2*0.75 = 19.5 -> 13.5 min -> 55 % (not warm)
-    # car reaches it at 18 + 2*1 = 20 -> 14 min -> 53 % -> motorbike is warmer
+    # motorbike reaches it at 18 + 2*0.5 = 19 -> 13 min -> 57 % (not warm)
+    # car reaches it at 18 + 2*0.75 = 19.5 -> 13.5 min -> 55 % -> motorbike wins
     vehicle, reason = recommend_vehicle(shift, [0, 1, 2], now=18)
     assert vehicle is not None and vehicle.name == "Motorbike"
     assert "warmest" in reason

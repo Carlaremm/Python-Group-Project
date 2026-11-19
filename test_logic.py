@@ -138,8 +138,8 @@ def make_test_shift() -> Shift:
 def test_shift_one_delivery():
     shift = make_test_shift()
     assert shift.bake(0, "Test", now=0)  # Salami ready at minute 6
-    payments = shift.dispatch("Bike", [0], now=6)  # arrives at 6 + 2*1.5 = 9
-    assert payments == [12]  # waited 3 min -> 90 % warm -> 10 + 2 tip
+    payments = shift.dispatch("Bike", [0], now=6)  # arrives at 6 + 2*1 = 8
+    assert payments == [12]  # waited 2 min -> 93 % warm -> 10 + 2 tip
     result = shift.result()
     assert result["delivered"] == 1
     assert result["profit"] == 8  # 12 revenue - 3 ingredients - 1 bike trip
@@ -152,8 +152,9 @@ def test_shift_two_stops():
     shift.bake(0, "Test", now=0)  # Salami 0 -> 6
     shift.bake(1, "Test", now=0)  # Margherita waits for the oven: 6 -> 10
     payments = shift.dispatch("Car", [0, 1], now=10)
-    # Salami arrives 10 + 2*1 = 12, waited 6 min -> 80 % -> 10 + 2 = 12
-    # Margherita arrives 12 + 3*1 = 15, waited 5 min -> 83 % -> 8 + 2 = 10
+    # car 0.75 min per block
+    # Salami arrives 10 + 2*0.75 = 11.5, waited 5.5 min -> 82 % -> 10 + 2 = 12
+    # Margherita arrives 11.5 + 3*0.75 = 13.75, waited 3.75 -> 88 % -> 8 + 2 = 10
     assert payments == [12, 10]
     result = shift.result()
     assert result["profit"] == 22 - 6 - 5  # revenue - 2 ingredients - car trip
@@ -196,6 +197,13 @@ def test_orders_spread_out():
         times = [order.placed_at for order in orders]
         assert len(times) == 8
         assert all(b - a >= 3 for a, b in pairwise(times))  # no pile-up
+
+
+def test_customers_close_by():
+    for seed in range(1, 21):
+        shift = Shift(seed=seed, max_distance=5)
+        for order in shift.orders:
+            assert 1 <= distance(order.address, (0, 0)) <= 5
 
 
 def test_same_seed_same_orders():

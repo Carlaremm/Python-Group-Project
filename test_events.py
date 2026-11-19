@@ -3,8 +3,9 @@
 import random
 from itertools import pairwise
 
-from events import Event, extra_slowdown, make_events
+from events import Event, closed_roads, extra_slowdown, make_events
 from logic import Baker, Order, Shift
+from roads import road
 
 
 def make_test_shift(events: list[Event]) -> Shift:
@@ -18,14 +19,24 @@ def make_test_shift(events: list[Event]) -> Shift:
 
 def test_make_events():
     events = make_events(random.Random(1), 60, ["Fast", "Normal", "Careful"])
-    kinds = {event.kind for event in events}
-    assert kinds == {"traffic jam", "rain", "road works", "sick baker", "rush hour"}
+    kinds = [event.kind for event in events]
+    assert sorted(kinds) == sorted(
+        ["traffic jam", "rain", "road works", "accident", "sick baker", "rush hour"]
+    )  # one of each
     for event in events:
         assert 5 <= event.start and event.end <= 60  # inside the shift
     sick = next(event for event in events if event.kind == "sick baker")
     assert sick.target in ["Fast", "Normal", "Careful"]
     again = make_events(random.Random(1), 60, ["Fast", "Normal", "Careful"])
     assert events == again  # same seed, same events
+    closures = [e for e in events if e.kind in ("road works", "accident")]
+    assert all(len(e.roads) in (2, 3) for e in closures)  # closed street pieces
+
+
+def test_kinds_can_repeat():
+    kinds = ["accident", "accident", "rain"]
+    events = make_events(random.Random(1), 60, ["Fast"], kinds)
+    assert sorted(e.kind for e in events) == ["accident", "accident", "rain"]
 
 
 def test_is_active():
@@ -38,29 +49,47 @@ def test_is_active():
 
 def test_extra_slowdown():
     rain = Event(kind="rain", start=0, end=10)
-    works = Event(kind="road works", start=0, end=10)
     assert extra_slowdown([], "Bike", 5) == 1.0  # no events
     assert extra_slowdown([rain], "Bike", 5) == 1.5
     assert extra_slowdown([rain], "Car", 5) == 1.0  # car has a roof
-    assert extra_slowdown([rain, works], "Bike", 5) == 1.5 * 1.25
     assert extra_slowdown([rain], "Bike", 20) == 1.0  # rain is over
+
+
+def test_closed_roads():
+    blocked = road((1, 0), (2, 0))
+    accident = Event(kind="accident", start=0, end=10, roads=(blocked,))
+    assert closed_roads([accident], 5) == {blocked}
+    assert closed_roads([accident], 10) == set()  # open again
+
+
+def test_detour_around_accident():
+    blocked = road((1, 0), (2, 0))
+    shift = make_test_shift([Event(kind="accident", start=0, end=15, roads=(blocked,))])
+    shift.bake(0, "Test", now=0)  # Salami ready at 6, customer at (2, 0)
+    payments = shift.dispatch("Bike", [0], now=6)
+    # straight way (0,0)-(1,0)-(2,0) is closed -> detour over y = 1: 4 blocks
+    # bike 1 min per block: 4 * 1 = 4 -> arrives at 10, back at 14
+    assert shift.find_vehicle("Bike").busy_until == 14
+    assert payments == [12]  # waited 4 of 30 minutes -> 87 % warm
+    car_co2 = shift.find_vehicle("Car").co2([(2, 0)], shift.closed_roads(6))
+    assert car_co2 == 8 * 150  # 4 blocks there + 4 back
 
 
 def test_traffic_jam_slows_the_car():
     shift = make_test_shift([Event(kind="traffic jam", start=0, end=12)])
     shift.bake(0, "Test", now=0)  # Salami ready at 6
     payments = shift.dispatch("Car", [0], now=6)
-    # car 1 min per block, jam doubles it: 2 blocks * 2 = 4 -> arrives at 10
+    # car 0.75 min per block, jam doubles it: 2 blocks * 1.5 = 3 -> arrives at 9
     car = shift.find_vehicle("Car")
-    assert car.busy_until == 14  # back: 10 + 2 blocks * 2
-    assert payments == [12]  # waited 4 of 30 minutes -> 87 % warm
+    assert car.busy_until == 12  # back: 9 + 2 blocks * 1.5
+    assert payments == [12]  # waited 3 of 30 minutes -> 90 % warm
 
 
 def test_rain_slows_the_bike():
     shift = make_test_shift([Event(kind="rain", start=0, end=15)])
     shift.bake(0, "Test", now=0)
     arrivals = shift.preview_arrivals("Bike", [(2, 0)], now=6)
-    assert arrivals == [10.5]  # 2 blocks * 1.5 min * 1.5 rain = 4.5
+    assert arrivals == [9]  # 2 blocks * 1 min * 1.5 rain = 3
     assert shift.find_vehicle("Bike").busy_until == 0  # preview does not drive
 
 

@@ -5,12 +5,14 @@ from dataclasses import dataclass, replace
 
 from events import (
     Event,
+    closed_roads,
     extra_slowdown,
     is_active,
     make_events,
     rush_hour_times,
     sick_bakers,
 )
+from roads import NO_CLOSURES, Position, Road, leg_lengths
 
 COOL_DOWN_MINUTES = 30  # after 30 game minutes a pizza is cold
 
@@ -78,18 +80,18 @@ def make_bakers() -> list[Baker]:
 
 SHOP = (0, 0)  # position of the pizzeria on the grid map
 
-Position = tuple[int, int]
-
 
 def distance(a: Position, b: Position) -> int:
     """Blocks between two grid points (no diagonals, like city streets)."""
     return abs(a[0] - b[0]) + abs(a[1] - b[1])
 
 
-def route_blocks(stops: list[Position]) -> int:
-    """Blocks for a full trip: shop -> all stops in order -> back to shop."""
-    path = [SHOP, *stops, SHOP]
-    return sum(distance(path[i], path[i + 1]) for i in range(len(path) - 1))
+def route_blocks(stops: list[Position], closed: frozenset[Road] = NO_CLOSURES) -> int:
+    """Blocks for a full trip: shop -> all stops in order -> back to shop.
+
+    Closed roads make the trip longer (detour).
+    """
+    return sum(leg_lengths(SHOP, stops, closed))
 
 
 @dataclass
@@ -108,22 +110,23 @@ class Vehicle:
         now: float,
         jam: bool = False,
         slowdown: float = 1.0,
+        closed: frozenset[Road] = NO_CLOSURES,
     ) -> list[float]:
         """Drive the stops in order. Returns the arrival minute at each stop.
 
-        jam: traffic jam (uses jam_factor), slowdown: extra factor, e.g. rain.
+        jam: traffic jam (uses jam_factor), slowdown: extra factor, e.g. rain,
+        closed: closed roads, the vehicle drives around them.
         """
         if len(stops) > self.capacity:
             raise ValueError(f"{self.name} can only carry {self.capacity} pizzas")
         speed = self.travel_minutes(jam, slowdown)
         time = max(now, self.busy_until)  # wait if the vehicle is still out
+        *to_stops, way_back = leg_lengths(SHOP, stops, closed)
         arrivals = []
-        position = SHOP
-        for stop in stops:
-            time += distance(position, stop) * speed
+        for blocks in to_stops:
+            time += blocks * speed
             arrivals.append(time)
-            position = stop
-        self.busy_until = time + distance(position, SHOP) * speed  # drive back
+        self.busy_until = time + way_back * speed  # drive back to the shop
         return arrivals
 
     def travel_minutes(self, jam: bool = False, slowdown: float = 1.0) -> float:
@@ -131,20 +134,23 @@ class Vehicle:
         jam_multiplier = (1 + self.jam_factor) if jam else 1
         return self.minutes_per_block * jam_multiplier * slowdown
 
-    def co2(self, stops: list[Position]) -> float:
-        """Grams of CO2 for a full trip."""
-        return route_blocks(stops) * self.co2_per_block
+    def co2(
+        self, stops: list[Position], closed: frozenset[Road] = NO_CLOSURES
+    ) -> float:
+        """Grams of CO2 for a full trip (detours included)."""
+        return route_blocks(stops, closed) * self.co2_per_block
 
 
 def make_vehicles() -> list[Vehicle]:
     """The three vehicles from the game plan.
 
-    Travel times were halved after balancing tests (see README).
+    Travel times were halved after balancing tests and made a third shorter
+    again after our playtest (see README).
     """
     return [
         Vehicle(
             name="Bike",
-            minutes_per_block=1.5,
+            minutes_per_block=1.0,
             capacity=2,
             cost_per_trip=1,
             co2_per_block=0,
@@ -152,7 +158,7 @@ def make_vehicles() -> list[Vehicle]:
         ),
         Vehicle(
             name="Motorbike",
-            minutes_per_block=0.75,
+            minutes_per_block=0.5,
             capacity=3,
             cost_per_trip=3,
             co2_per_block=50,
@@ -160,7 +166,7 @@ def make_vehicles() -> list[Vehicle]:
         ),
         Vehicle(
             name="Car",
-            minutes_per_block=1,
+            minutes_per_block=0.75,
             capacity=6,
             cost_per_trip=5,
             co2_per_block=150,
@@ -180,7 +186,17 @@ class Order:
     placed_at: float  # game minute when the customer ordered
 
 
-def make_orders(rng: random.Random, count: int, shift_minutes: int) -> list[Order]:
+def random_address(rng: random.Random, max_distance: int = 10) -> Position:
+    """A customer's crossing, at most max_distance blocks from the pizzeria."""
+    while True:
+        address = (rng.randint(-5, 5), rng.randint(-5, 5))
+        if address != SHOP and distance(address, SHOP) <= max_distance:
+            return address  # nobody orders from inside the pizzeria
+
+
+def make_orders(
+    rng: random.Random, count: int, shift_minutes: int, max_distance: int = 10
+) -> list[Order]:
     """Random orders spread evenly over the shift, sorted by time.
 
     Each order gets its own time slot, so orders never pile up: with 8 orders
@@ -190,9 +206,7 @@ def make_orders(rng: random.Random, count: int, shift_minutes: int) -> list[Orde
     orders = []
     for i in range(count):
         placed_at = round(i * slot + rng.uniform(0, slot / 2))
-        address = SHOP
-        while address == SHOP:  # nobody orders from inside the pizzeria
-            address = (rng.randint(-5, 5), rng.randint(-5, 5))
+        address = random_address(rng, max_distance)
         kind = rng.choice(list(PIZZA_TYPES))
         orders.append(Order(id=i, kind=kind, address=address, placed_at=placed_at))
     return orders
@@ -210,8 +224,9 @@ def stars_for(temperature: float) -> int:
 class Shift:
     """One game: all orders, bakers, vehicles and the money.
 
-    order_count, cool_down and event_kinds set the difficulty (see LEVELS in
-    ui.py). event_kinds=None means all five events.
+    order_count, cool_down, event_kinds, rush_orders and max_distance (how far
+    away customers live, in blocks) set the difficulty
+    (see LEVELS in ui.py). event_kinds=None means one event of each kind.
     """
 
     def __init__(
@@ -220,14 +235,18 @@ class Shift:
         order_count: int = 8,
         cool_down: float = COOL_DOWN_MINUTES,
         event_kinds: list[str] | None = None,
+        rush_orders: int = 3,
+        max_distance: int = 10,
         shift_minutes: int = 60,
         with_events: bool = True,
     ):
         self.rng = random.Random(seed)  # same seed = same shift every time
         self.cool_down = cool_down
+        self.rush_orders = rush_orders
+        self.max_distance = max_distance
         self.bakers = make_bakers()
         self.vehicles = make_vehicles()
-        self.orders = make_orders(self.rng, order_count, shift_minutes)
+        self.orders = make_orders(self.rng, order_count, shift_minutes, max_distance)
         self.events: list[Event] = []
         if with_events:
             names = [baker.name for baker in self.bakers]
@@ -243,10 +262,8 @@ class Shift:
 
     def add_rush_hour_orders(self) -> None:
         """Extra orders during rush hour, with new ids after the normal ones."""
-        for placed_at in rush_hour_times(self.rng, self.events):
-            address = SHOP
-            while address == SHOP:
-                address = (self.rng.randint(-5, 5), self.rng.randint(-5, 5))
+        for placed_at in rush_hour_times(self.rng, self.events, self.rush_orders):
+            address = random_address(self.rng, self.max_distance)
             kind = self.rng.choice(list(PIZZA_TYPES))
             order_id = len(self.orders)
             self.orders.append(Order(order_id, kind, address, placed_at))
@@ -267,7 +284,12 @@ class Shift:
     def drive(self, vehicle: Vehicle, stops: list[Position], now: float) -> list[float]:
         """Drive a trip with the events that are active when it leaves."""
         jam, slowdown = self.road_conditions(vehicle.name, now)
-        return vehicle.deliver(stops, now, jam=jam, slowdown=slowdown)
+        closed = self.closed_roads(now)
+        return vehicle.deliver(stops, now, jam=jam, slowdown=slowdown, closed=closed)
+
+    def closed_roads(self, now: float) -> frozenset[Road]:
+        """Roads closed right now by road works or accidents."""
+        return closed_roads(self.events, now)
 
     def road_conditions(self, vehicle_name: str, now: float) -> tuple[bool, float]:
         """Traffic jam yes/no and extra slowdown for a vehicle right now."""
@@ -327,7 +349,7 @@ class Shift:
             self.stars.append(stars_for(pizza.temperature(arrival)))
         self.revenue += sum(payments)
         self.costs += vehicle.cost_per_trip
-        self.co2 += vehicle.co2(stops)
+        self.co2 += vehicle.co2(stops, self.closed_roads(now))
         self.delivered += len(order_ids)
         return payments
 

@@ -4,10 +4,13 @@ Only drawing happens here. What the player clicks is passed on to the Game
 in ui.py, which passes it to the rules in logic.py.
 """
 
+import math
+
 import pygame
 
 from events import active_events
 from logic import SHOP, Vehicle
+from roads import Road
 from ui import (
     CELL,
     END_MINUTE,
@@ -37,17 +40,38 @@ TOMATO = (214, 69, 52)
 BASIL = (76, 153, 92)
 CHEESE = (240, 170, 60)
 SKY = (66, 120, 200)
-GROUND = (232, 226, 214)
-ROAD = (214, 208, 198)
-HOUSE = (244, 239, 229)
-PARK = (214, 230, 204)
-RAIN_GROUND = (216, 228, 242)
-RAIN_DROP = (140, 170, 215)
+GROUND = (232, 227, 215)
+ROAD = (178, 172, 164)
+LANE = (240, 236, 226)
+PAVEMENT = (236, 230, 218)
+PARK = (196, 222, 182)
+TREE = (98, 160, 88)
+TREE_DARK = (64, 120, 66)
+WATER = (150, 192, 226)
+WAVE = (210, 230, 246)
+CRANE = (220, 120, 40)
+CONTAINERS = [(200, 70, 60), (60, 110, 180), (240, 180, 60), (90, 150, 90)]
+ROOFS = [(186, 92, 72), (160, 112, 92), (120, 120, 130), (176, 128, 84), (150, 80, 70)]
+JAM_CAR = (110, 110, 118)
+RAIN_DROP = (110, 150, 210)
 TIP_BOX = (226, 243, 230)
 EVENT_BOX = (253, 234, 208)
 CRUST = (225, 172, 100)
 CHEESE_TOP = (250, 214, 120)
 PEPPERONI = (196, 60, 42)
+
+# special blocks: (x, y) of the block's lower left crossing
+BLOCK_KIND = {(-1, 2): "alster", (0, 2): "alster", (-1, 3): "alster", (0, 3): "alster"}
+DISTRICTS = {
+    "Altona": (-5, 0),
+    "Eimsbüttel": (-4, 3),
+    "Alster": (-1, 2),
+    "Winterhude": (2, 4),
+    "Barmbek": (3, 1),
+    "St. Pauli": (-3, -2),
+    "HafenCity": (1, -3),
+    "Hafen": (-4, -5),
+}
 
 STATUS_COLOUR = {"waiting": TOMATO, "oven": CHEESE, "ready": BASIL, "on way": SKY}
 STATUS_LABEL = {
@@ -62,6 +86,18 @@ LEVEL_KEY = {"Easy": "E", "Normal": "N", "Hard": "H"}
 LEVEL_COLOUR = {"Easy": BASIL, "Normal": CHEESE, "Hard": TOMATO}
 
 
+def to_pixel(gx: float, gy: float) -> tuple[int, int]:
+    """Screen point of a (possibly in-between) grid position."""
+    x = MARGIN + (gx + GRID) * CELL + CELL / 2
+    y = MARGIN + (GRID - gy) * CELL + CELL / 2
+    return int(x), int(y)
+
+
+def darker(colour: tuple[int, int, int]) -> tuple[int, int, int]:
+    r, g, b = colour
+    return int(r * 0.75), int(g * 0.75), int(b * 0.75)
+
+
 class Screen:
     """Draws the game and remembers where the clickable things are."""
 
@@ -69,6 +105,7 @@ class Screen:
         self.surface = surface
         self.fonts: dict[tuple[int, bool], pygame.font.Font] = {}
         self.buttons: list[tuple[pygame.Rect, str, str]] = []  # rect, kind, value
+        self.city: pygame.Surface | None = None  # the static map, drawn once
 
     # ---------- small drawing tools ----------
     def font(self, size: int, bold: bool = False) -> pygame.font.Font:
@@ -228,38 +265,188 @@ class Screen:
 
     # ---------- the city map ----------
     def draw_map(self, game: Game) -> None:
+        if self.city is None:  # houses, parks, water and roads never change
+            self.city = self.draw_city()
+        self.surface.blit(self.city, (MARGIN, MARGIN))
         events = active_events(game.shift.events, game.now)
-        raining = any(event.kind == "rain" for event in events)
-        area = pygame.Rect(MARGIN, MARGIN, MAP_SIZE, MAP_SIZE)
-        ground = RAIN_GROUND if raining else GROUND
-        pygame.draw.rect(self.surface, ground, area, border_radius=14)
-        first, last = grid_to_pixel((-GRID, GRID)), grid_to_pixel((GRID, -GRID))
-        for i in range(-GRID, GRID + 1):  # roads run through the block centres
-            x, y = grid_to_pixel((i, -i))
-            pygame.draw.line(self.surface, ROAD, (x, first[1]), (x, last[1]), 14)
-            pygame.draw.line(self.surface, ROAD, (first[0], y), (last[0], y), 14)
-        for gx in range(-GRID, GRID):  # houses and parks between the roads
-            for gy in range(-GRID, GRID):
-                x, y = grid_to_pixel((gx, gy + 1))
-                colour = PARK if (gx * 7 + gy * 3) % 9 == 0 else HOUSE
-                block = pygame.Rect(x + 11, y + 11, CELL - 22, CELL - 22)
-                pygame.draw.rect(self.surface, colour, block, border_radius=6)
-        if raining:
-            for k in range(70):
-                x = MARGIN + (k * 37) % MAP_SIZE
-                y = MARGIN + (k * 53 + int(game.now * 60)) % MAP_SIZE
-                pygame.draw.line(self.surface, RAIN_DROP, (x, y), (x - 3, y + 9), 2)
+        kinds = {event.kind for event in events}
+        if "traffic jam" in kinds:
+            self.draw_traffic(game.now)
+        for event in events:
+            if event.roads:
+                self.draw_closure(event.kind, event.roads)
+        if "rain" in kinds:
+            self.draw_rain(game.now)
         self.draw_shop(*grid_to_pixel(SHOP))
         for order_id in game.visible_orders():
             x, y = grid_to_pixel(game.shift.find_order(order_id).address)
             colour = STATUS_COLOUR[game.status(order_id)]
             chosen = order_id == game.bake_target or order_id in game.selected
+            if chosen:  # pulsing ring around the customer's house
+                radius = 26 + 4 * math.sin(game.now * 6)
+                pygame.draw.circle(self.surface, colour, (x, y), radius, 3)
             self.draw_pizza(x, y, colour, label=str(order_id), selected=chosen)
         for trip in game.trips:
             gx, gy = position_at(trip.points, game.now)
-            x = MARGIN + (gx + GRID) * CELL + CELL / 2
-            y = MARGIN + (GRID - gy) * CELL + CELL / 2
-            self.draw_vehicle(trip.vehicle, int(x), int(y))
+            self.draw_vehicle(trip.vehicle, *to_pixel(gx, gy))
+
+    def draw_city(self) -> pygame.Surface:
+        """The map without anything that moves: drawn once, then reused."""
+        city = pygame.Surface((MAP_SIZE, MAP_SIZE), pygame.SRCALPHA)
+        pygame.draw.rect(city, GROUND, city.get_rect(), border_radius=14)
+        shift = (-MARGIN, -MARGIN)  # map coordinates -> city surface coordinates
+        top, bottom = to_pixel(0, GRID)[1] + shift[1], to_pixel(0, -GRID)[1] + shift[1]
+        left, right = to_pixel(-GRID, 0)[0] + shift[0], to_pixel(GRID, 0)[0] + shift[0]
+        for gx in range(-GRID, GRID):  # blocks between the roads
+            for gy in range(-GRID, GRID):
+                x, y = to_pixel(gx, gy + 1)
+                block = pygame.Rect(
+                    x + 9 + shift[0], y + 9 + shift[1], CELL - 18, CELL - 18
+                )
+                kind = BLOCK_KIND.get(
+                    (gx, gy), "park" if (gx * 7 + gy * 3) % 9 == 0 else "houses"
+                )
+                if gy == -GRID:
+                    kind = "harbour" if gx % 3 == 0 else "water"
+                self.draw_block(city, block, kind, gx * 31 + gy * 17)
+        for i in range(-GRID, GRID + 1):  # roads with dashed centre lines
+            x, y = to_pixel(i, i)
+            x, y = x + shift[0], y + shift[1]
+            pygame.draw.line(city, ROAD, (x, top), (x, bottom), 14)
+            pygame.draw.line(city, ROAD, (left, y), (right, y), 14)
+            for k in range(top, bottom, 12):
+                pygame.draw.line(city, LANE, (x, k), (x, k + 5), 1)
+            for k in range(left, right, 12):
+                pygame.draw.line(city, LANE, (k, y), (k + 5, y), 1)
+        for name, (gx, gy) in DISTRICTS.items():
+            x, y = to_pixel(gx + 0.5, gy + 0.5)
+            image = self.font(17, True).render(name, True, INK)
+            label = pygame.Rect(0, 0, image.get_width() + 10, 18)
+            label.center = (x + shift[0], y + shift[1])
+            pygame.draw.rect(city, (255, 255, 255, 215), label, border_radius=5)
+            city.blit(image, (label.x + 5, label.y + 3))
+        return city
+
+    def draw_block(
+        self, city: pygame.Surface, block: pygame.Rect, kind: str, n: int
+    ) -> None:
+        """One city block: houses, a park, water or the harbour."""
+        if kind in ("water", "harbour", "alster"):
+            pygame.draw.rect(city, WATER, block, border_radius=4)
+            for k in range(3):  # little waves
+                y = block.y + 8 + k * 10
+                x = block.x + 4 + (k * 7 + n) % 12
+                pygame.draw.arc(city, WAVE, (x, y, 10, 6), 0.3, 2.8, 2)
+            if kind == "harbour":  # container crane and a ship
+                pygame.draw.rect(
+                    city, (60, 70, 90), (block.x + 4, block.bottom - 12, 26, 8)
+                )
+                for k, colour in enumerate(CONTAINERS):
+                    pygame.draw.rect(
+                        city, colour, (block.x + 6 + k * 6, block.bottom - 16, 5, 4)
+                    )
+                pygame.draw.line(
+                    city,
+                    CRANE,
+                    (block.right - 8, block.y + 4),
+                    (block.right - 8, block.bottom - 6),
+                    3,
+                )
+                pygame.draw.line(
+                    city,
+                    CRANE,
+                    (block.right - 20, block.y + 6),
+                    (block.right - 2, block.y + 6),
+                    3,
+                )
+            return
+        if kind == "park":
+            pygame.draw.rect(city, PARK, block, border_radius=6)
+            for dx, dy in [(9, 9), (25, 12), (13, 26), (27, 27)]:
+                tree = (
+                    block.x + dx * block.width // 38,
+                    block.y + dy * block.height // 38,
+                )
+                pygame.draw.circle(city, TREE_DARK, tree, 6)
+                pygame.draw.circle(city, TREE, (tree[0] - 1, tree[1] - 1), 4)
+            return
+        pygame.draw.rect(city, PAVEMENT, block, border_radius=4)
+        half = block.width // 2
+        for k, (dx, dy) in enumerate([(0, 0), (half, 0), (0, half), (half, half)]):
+            house = pygame.Rect(block.x + dx + 2, block.y + dy + 2, half - 4, half - 4)
+            roof = ROOFS[(n + k * 3) % len(ROOFS)]
+            pygame.draw.rect(city, roof, house, border_radius=2)
+            ridge = darker(roof)
+            if (n + k) % 2:
+                pygame.draw.line(city, ridge, house.midleft, house.midright, 2)
+            else:
+                pygame.draw.line(city, ridge, house.midtop, house.midbottom, 2)
+
+    def draw_rain(self, now: float) -> None:
+        veil = pygame.Surface((MAP_SIZE, MAP_SIZE), pygame.SRCALPHA)
+        veil.fill((120, 160, 220, 45))
+        self.surface.blit(veil, (MARGIN, MARGIN))
+        for k in range(80):
+            x = MARGIN + 3 + (k * 37) % (MAP_SIZE - 6)
+            y = MARGIN + (k * 53 + int(now * 60)) % (MAP_SIZE - 10)
+            pygame.draw.line(self.surface, RAIN_DROP, (x, y), (x - 3, y + 9), 2)
+
+    def draw_traffic(self, now: float) -> None:
+        """Slowly moving grey cars on some roads during a traffic jam."""
+        for k in range(14):
+            line = (k * 7) % (2 * GRID + 1) - GRID
+            along = ((k * 13 + now * 0.4) % (2 * GRID)) - GRID
+            gx, gy = (along, line) if k % 2 else (line, along)
+            x, y = to_pixel(gx, gy)
+            size = (12, 7) if k % 2 else (7, 12)
+            car = pygame.Rect(0, 0, *size)
+            car.center = (x, y)
+            pygame.draw.rect(self.surface, JAM_CAR, car, border_radius=2)
+
+    def draw_closure(self, kind: str, roads: tuple[Road, ...]) -> None:
+        """Red-white barrier on every closed road, sign in the middle."""
+        middle = []
+        for piece in roads:
+            a, b = sorted(piece)
+            start, end = to_pixel(*a), to_pixel(*b)
+            pygame.draw.line(self.surface, TOMATO, start, end, 10)
+            for k in range(1, 6, 2):  # white stripes
+                f0, f1 = k / 6, (k + 0.6) / 6
+                p0 = (
+                    start[0] + (end[0] - start[0]) * f0,
+                    start[1] + (end[1] - start[1]) * f0,
+                )
+                p1 = (
+                    start[0] + (end[0] - start[0]) * f1,
+                    start[1] + (end[1] - start[1]) * f1,
+                )
+                pygame.draw.line(self.surface, CARD, p0, p1, 10)
+            middle.append(((start[0] + end[0]) / 2, (start[1] + end[1]) / 2))
+        ends = sorted(p for piece in roads for p in piece)
+        for corner in (ends[0], ends[-1]):  # traffic cones at both ends
+            x, y = to_pixel(*corner)
+            cone = [(x - 6, y + 6), (x, y - 8), (x + 6, y + 6)]
+            pygame.draw.polygon(self.surface, CHEESE, cone)
+            pygame.draw.line(self.surface, CARD, (x - 3, y), (x + 3, y), 2)
+        x, y = middle[len(middle) // 2]
+        if kind == "accident":
+            sign = [(x, y - 16), (x - 14, y + 10), (x + 14, y + 10)]
+            pygame.draw.polygon(self.surface, CARD, sign)
+            pygame.draw.polygon(self.surface, TOMATO, sign, 3)
+            self.text("!", x, y - 8, INK, 22, True, center=True)
+        else:
+            sign = pygame.Rect(0, 0, 26, 26)
+            sign.center = (int(x), int(y))
+            pygame.draw.rect(self.surface, CHEESE, sign, border_radius=4)
+            pygame.draw.rect(self.surface, INK, sign, 2, border_radius=4)
+            for k in range(3):  # little worker sign stripes
+                pygame.draw.line(
+                    self.surface,
+                    INK,
+                    (sign.x + 5 + k * 7, sign.bottom - 5),
+                    (sign.x + 9 + k * 7, sign.y + 5),
+                    2,
+                )
 
     def draw_shop(self, x: int, y: int) -> None:
         roof = [(x - 26, y - 6), (x, y - 26), (x + 26, y - 6)]
@@ -312,15 +499,21 @@ class Screen:
             pygame.draw.line(self.surface, INK, (x + 3, y - 6), (x + 6, y - 6), 2)
 
     def draw_events(self, game: Game) -> None:
+        """Active events as labels under the map, two per row."""
         events = active_events(game.shift.events, game.now)
-        y = MARGIN + MAP_SIZE + 10
+        y = MARGIN + MAP_SIZE + 8
         if not events:
             self.text("No events right now.", MARGIN + 4, y + 4, MUTED, 19)
-        for i, event in enumerate(events[:3]):
-            rect = pygame.Rect(MARGIN, y + i * 24, MAP_SIZE, 21)
+        width = (MAP_SIZE - 8) // 2
+        for i, event in enumerate(events[:6]):
+            x = MARGIN + (i % 2) * (width + 8)
+            rect = pygame.Rect(x, y + (i // 2) * 24, width, 21)
             pygame.draw.rect(self.surface, EVENT_BOX, rect, border_radius=6)
-            words = f"{event.description()}   (until minute {event.end:.0f})"
-            self.text(words, MARGIN + 10, rect.y + 4, INK, 18)
+            name = event.kind.capitalize()
+            if event.kind == "sick baker":
+                name = f"{event.target} is sick"
+            words = f"{name} until minute {event.end:.0f}"
+            self.text(words, rect.x + 10, rect.y + 4, INK, 18, True)
 
     # ---------- the side panel ----------
     def draw_panel(self, game: Game) -> None:

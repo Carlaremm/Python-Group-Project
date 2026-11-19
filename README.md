@@ -2,7 +2,7 @@
 
 > **Pitch:** Manage a pizza shop's kitchen and delivery fleet during a busy shift – deliver as many pizzas as possible before they go cold.
 
-![Pizza Rush in the middle of a shift: rain, rush hour and a baking tip](docs/screenshot.png)
+![Pizza Rush on Hard: road works and an accident close streets, vehicles drive around them](docs/screenshot.png)
 
 ## Team
 - Carla
@@ -10,7 +10,7 @@
 - Linus
 
 ## The game
-You run a pizzeria for one shift. Orders appear on a grid city map. You decide which baker bakes which pizza and which vehicle delivers which pizzas. Pizzas cool down over 30 minutes of game time, and payment depends on how warm they arrive. Random events (traffic jams, burnt pizzas, detours, rain, rush hour) disrupt the shift.
+You run a pizzeria for one shift. Orders appear on a map of a Hamburg-like city (Altona, St. Pauli, Alster, Hafen …). You decide which baker bakes which pizza and which vehicle delivers which pizzas. Pizzas cool down over 30–40 minutes of game time (depending on the level), and payment depends on how warm they arrive. Random events disrupt the shift: traffic jams, rain, closed streets (road works, accidents) that force detours, a sick baker and rush hour. Bakers can also burn pizzas.
 
 **Key decision:** batch orders for efficiency vs. dispatch immediately to keep pizzas warm.
 
@@ -20,7 +20,7 @@ At the end of the shift, a results screen shows pizzas delivered, profit, custom
 ```bash
 uv sync
 uv run main.py            # play the game
-uv run pytest             # run all 49 tests at once
+uv run pytest             # run all 59 tests at once
 uv run pytest -v          # the same, with every test name
 uv run example_shift.py   # small example of the game logic
 uv run strategy.py        # computer plays one shift
@@ -30,16 +30,18 @@ uv run strategy.py        # computer plays one shift
 | File | Purpose | Owner | Status |
 |------|---------|-------|--------|
 | `logic.py` | Pizzas, temperature, bakers, vehicles, orders, shift, scoring | Carla | done |
-| `test_logic.py` | 19 tests with hand-calculated expected values | Carla | done |
+| `test_logic.py` | 20 tests with hand-calculated expected values | Carla | done |
 | `example_shift.py` | Shows how to use `logic.py` | Carla | done |
 | `strategy.py` | Computer strategy (benchmark) and tips for the player | Carla | done |
 | `test_strategy.py` | 8 tests for the computer strategy and the tips | Carla | done |
 | `ui.py` | Game state for the screen: selection, trips, tips (no pygame) | Carla | done |
-| `screen.py` | Drawing (pygame): start screen, city map, side panel, results | Carla | done |
+| `screen.py` | Drawing (pygame): start screen, detailed city map with closures, side panel, results | Carla | done |
 | `test_screen.py` | 3 smoke tests: every screen is drawn, clicks and level buttons work | Carla | done |
-| `test_ui.py` | 7 tests for map helpers, game actions and levels | Carla | done |
-| `events.py` | Random events: traffic jam, rain, road works, sick baker, rush hour | Carla | done |
-| `test_events.py` | 7 tests for the events | Carla | done |
+| `test_ui.py` | 8 tests for map helpers, routes on the map, game actions and levels | Carla | done |
+| `events.py` | Random events: traffic jam, rain, road works, accident, sick baker, rush hour | Carla | done |
+| `test_events.py` | 10 tests for the events, including a detour around an accident | Carla | done |
+| `roads.py` | Streets of the city: shortest route, detours around closed roads (breadth-first search) | Carla | done |
+| `test_roads.py` | 5 tests for routes and detours | Carla | done |
 | `highscores.py` | Top 5 per level, saved in `highscores.json` | Carla | done |
 | `test_highscores.py` | 5 tests, each with its own temporary file | Carla | done |
 | `main.py` | Game loop: keys, clicks, clock, saving highscores (start with `uv run main.py`) | Carla | done |
@@ -61,24 +63,29 @@ The start screen explains the rules. Choose a level with `E`, `N`, `H` (or click
 
 | Level | Real seconds per game minute | Pizzas warm for | Orders | Events |
 |-------|------------------------------|-----------------|--------|--------|
-| Easy | 2.5 (shift ≈ 3.3 min) | 40 min | 6 | traffic jam, rain |
-| Normal | 2.0 (shift ≈ 2.7 min) | 30 min | 8 + 3 rush hour | all five |
-| Hard | 1.5 (shift = 2 min) | 20 min | 10 + 3 rush hour | all five |
+| Easy | 2.0 (shift ≈ 2.7 min) | 40 min | 8 + 3 rush hour, at most 5 blocks away | one of each |
+| Normal | 1.5 (shift = 2 min) | 30 min | 10 + 3 rush hour, at most 6 blocks away | one of each |
+| Hard | 1.5 (shift = 2 min) | 30 min | 13 + 4 rush hour, at most 7 blocks away | one of each + a second accident and traffic jam |
+
+Hard is harder because of more orders and more closed streets, not because pizzas cool faster.
 
 The levels are set in `LEVELS` in `ui.py`. After each shift the result is saved, and the results screen shows the top 5 of that level. The green tip box and the green frame around a button recommend a baker or vehicle. Orange bars under the map show active events. The results screen compares you with the computer strategy on the same shift.
 
 ## Events
-Every shift has one of each event at a random time (same seed = same events). A trip is affected by the events that are active when it leaves the shop.
+Every shift has one of each event at a random time (same seed = same events; Hard has a second accident and traffic jam). A trip is affected by the events that are active when it leaves the shop.
 
 | Event | Duration | Effect |
 |-------|----------|--------|
-| Traffic jam | 12 min | Car twice as slow, motorbike 20 % slower, bike not affected |
-| Rain | 15 min | Bike and motorbike 50 % slower (the map turns blue) |
-| Road works | 10 min | Detours: all vehicles 25 % slower |
+| Traffic jam | 12 min | Car twice as slow, motorbike 20 % slower, bike not affected (grey cars on the map) |
+| Rain | 15 min | Bike and motorbike 50 % slower (rain on the map) |
+| Road works | 15 min | A street is closed for 3 blocks (red-white barrier, cones, yellow sign). Vehicles take the shortest detour |
+| Accident | 10 min | A street is closed for 2 blocks (barrier and warning sign). Vehicles take the shortest detour |
 | Sick baker | 15 min | One baker cannot bake |
 | Rush hour | 12 min | 3 extra orders, at least 3 minutes apart |
 
 Burnt pizzas are not a timed event: every baker has a burn risk (Fast 20 %, Normal 10 %, Careful 2 %).
+
+**Detours:** without closures a vehicle drives across first, then up or down. If that way is closed it tries the other corner, and otherwise `roads.py` searches the shortest open way with a breadth-first search. Example: the road from (1, 0) to (2, 0) is closed, so the trip from the shop to (2, 0) takes 4 blocks instead of 2.
 
 ## Using the game logic (for the UI)
 Everything the UI needs is in the `Shift` class in `logic.py`. The UI only calls these methods – all rules and money are handled there.
@@ -132,6 +139,7 @@ All game values (prices, ingredient cost of 3 EUR, baking times, speeds, trip co
 | Tips in the game | Claude wrote `recommend_baker` and `recommend_vehicle` and simulated a player who follows them | Idea for tips came from our playtest; recalculated the test cases by hand |
 | Design (`screen.py`, `main.py`, `test_screen.py`) | Claude redesigned the screens: start screen, side panel with cards, city map with houses, pizza and vehicle icons, results with bars | We chose which parts to redesign after our playtest and checked every screen ourselves |
 | Levels, highscores, pytest (`ui.py`, `highscores.py`, `main.py`, tests) | Claude wrote the levels, the highscore list and its tests, set up the tests for pytest and made the README screenshot; it simulated 20 shifts per level | We chose the features; checked the level values against the simulation and recalculated new test values by hand (e.g. Hard: Salami after 10 of 20 minutes = 50 % warm, 5 EUR) |
+| Levels v2, closed streets, detailed map (`roads.py`, `events.py`, `ui.py`, `screen.py`, tests) | Claude wrote the route search, the closures, the new levels and the map drawing, and simulated 20 shifts per level | Ideas (new levels, closed streets, more map detail) came from our playtest; recalculated the detour tests by hand (e.g. 4 blocks * 1 min = 4 min for the bike) |
 | `events.py`, `test_events.py` | Claude wrote the events, connected them to the shift and the UI, and re-ran the balancing simulation | Event list came from our game plan; recalculated the test cases by hand (e.g. car in a traffic jam: 2 blocks * 2 min = 4 min) |
 | Editor warnings | Mistral Vibe was asked to find the 3 type warnings and ran the tests | We did not use its result and fixed the warnings ourselves |
 | README | Claude drafted the structure and text | Checked that every statement matches what actually happened |
@@ -174,3 +182,22 @@ All game values (prices, ingredient cost of 3 EUR, baking times, speeds, trip co
   | Easy | 39 EUR, 5.0 ★ | 32 EUR, 5.0 ★ | 20 of 20 |
   | Normal | 52 EUR, 4.6 ★ | 45 EUR, 4.5 ★ | 14 of 20 |
   | Hard | 29 EUR, 3.9 ★ | 22 EUR, 3.8 ★ | 14 of 20 |
+- **Levels v2 after playtest:** Easy was too slow and Hard not hard enough. Old Normal became Easy, old Hard became Normal, and the new Hard has more orders and more closed streets. Road works now really close streets (detours) instead of making all vehicles 25 % slower. Simulation with 20 shifts per level (player follows the tips and sends up to 2 pizzas per trip):
+
+  | Level | Player (tips) | Computer | Player wins |
+  |-------|---------------|----------|-------------|
+  | Easy | 60 EUR, 4.8 ★ | 52 EUR, 4.7 ★ | 15 of 20 |
+  | Normal | 47 EUR, 4.2 ★ | 29 EUR, 3.9 ★ | 18 of 20 |
+  | Hard | 28 EUR, 3.5 ★ | −5 EUR, 3.1 ★ | 19 of 20 |
+
+  On Hard the computer loses money because it never batches orders – exactly the point of the game.
+- **Second playtest: too hard to keep up.** Vehicles are now a third faster (bike 1, motorbike 0.5, car 0.75 minutes per block), pizzas stay warm 10 minutes longer on every level, and customers live closer to the shop (at most 5 / 6 / 7 blocks on Easy / Normal / Hard). All test values were recalculated by hand.
+
+  We also simulated a "human" player who needs a few seconds for every click (20 shifts per level, batching up to 2 pizzas):
+
+  | Seconds per action | Easy | Normal | Hard |
+  |--------------------|------|--------|------|
+  | 3 s | wins 19 of 20 | wins 17 of 20 | wins 16 of 20 |
+  | 5 s | wins 20 of 20 | wins 3 of 20 | wins 0 of 20 |
+
+  Lesson: with these values the hard part is no longer driving or cooling but **how fast you can decide and click**. Easy can be won at a relaxed pace, Normal and Hard need quick decisions and batching.

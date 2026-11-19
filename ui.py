@@ -9,19 +9,26 @@ from dataclasses import dataclass
 from itertools import pairwise
 
 from highscores import Score
-from logic import SHOP, Position, Shift
+from logic import SHOP, Shift
+from roads import GRID, NO_CLOSURES, Position, Road, trip_path
 from strategy import play_computer, recommend_baker, recommend_vehicle
 
 # ---------- settings ----------
 SHIFT_MINUTES = 60  # orders come in during the first 60 minutes
 END_MINUTE = 80  # the shift ends here, so late orders can still be delivered
-GRID = 5  # the map goes from -5 to 5 in both directions
 CELL = 56  # pixels per block
 MARGIN = 24  # pixels around the map
 MAP_SIZE = (2 * GRID + 1) * CELL
 
 
-ALL_EVENTS = ("traffic jam", "rain", "road works", "sick baker", "rush hour")
+ALL_EVENTS = (
+    "traffic jam",
+    "rain",
+    "road works",
+    "accident",
+    "sick baker",
+    "rush hour",
+)
 
 
 @dataclass(frozen=True)
@@ -31,17 +38,30 @@ class Level:
     name: str
     seconds_per_minute: float  # real seconds per game minute (higher = slower)
     cool_down: float  # game minutes until a pizza is cold
-    orders: int  # normal orders (rush hour adds 3 more)
-    events: tuple[str, ...]  # which events can happen
+    orders: int  # normal orders
+    rush_orders: int  # extra orders during rush hour
+    max_distance: int  # customers live at most this many blocks away
+    events: tuple[str, ...]  # which events happen (a kind can appear twice)
     description: str  # shown on the start screen
 
 
 LEVELS = {
     "Easy": Level(
-        "Easy", 2.5, 40, 6, ("traffic jam", "rain"), "6 orders, warm for 40 min"
+        "Easy", 2.0, 40, 8, 3, 5, ALL_EVENTS, "8 + 3 orders, warm for 40 min, close by"
     ),
-    "Normal": Level("Normal", 2.0, 30, 8, ALL_EVENTS, "8 orders, warm for 30 min"),
-    "Hard": Level("Hard", 1.5, 20, 10, ALL_EVENTS, "10 orders, warm for 20 min"),
+    "Normal": Level(
+        "Normal", 1.5, 30, 10, 3, 6, ALL_EVENTS, "10 + 3 orders, warm for 30 min"
+    ),
+    "Hard": Level(
+        "Hard",
+        1.5,
+        30,
+        13,
+        4,
+        7,
+        (*ALL_EVENTS, "accident", "traffic jam"),
+        "13 + 4 orders, more accidents",
+    ),
 }
 
 
@@ -66,24 +86,35 @@ Waypoint = tuple[tuple[float, float], float]  # (grid position, game minute)
 
 
 def route_waypoints(
-    stops: list[Position], start: float, minutes_per_block: float
+    stops: list[Position],
+    start: float,
+    minutes_per_block: float,
+    closed: frozenset[Road] = NO_CLOSURES,
 ) -> list[Waypoint]:
-    """Corners of a trip along the streets: first across, then up or down."""
-    points: list[Waypoint] = [(SHOP, start)]
-    position, time = SHOP, start
-    for target in [*stops, SHOP]:
-        corner = (target[0], position[1])
-        for point in (corner, target):
-            blocks = abs(point[0] - position[0]) + abs(point[1] - position[1])
-            time += blocks * minutes_per_block
-            points.append((point, time))
-            position = point
+    """Corners and stops of a trip with the minute the vehicle is there.
+
+    The route is the one logic.py uses: shortest way, detours around closed
+    roads. Straight pieces are merged, so only corners and stops remain.
+    """
+    path = trip_path(SHOP, stops, closed)
+    points: list[Waypoint] = []
+    for i, point in enumerate(path):
+        first, last = i == 0, i == len(path) - 1
+        turn = not (first or last) and (
+            path[i - 1][0] != path[i + 1][0] and path[i - 1][1] != path[i + 1][1]
+        )
+        if first or last or turn or point in stops:
+            points.append((point, start + i * minutes_per_block))
     return points
 
 
-def arrival_times(points: list[Waypoint], stop_count: int) -> list[float]:
-    """Minute the vehicle reaches each stop (every stop follows one corner)."""
-    return [points[2 + 2 * k][1] for k in range(stop_count)]
+def arrival_times(points: list[Waypoint], stops: list[Position]) -> list[float]:
+    """Minute the vehicle reaches each stop, in the order of the stops."""
+    times: list[float] = []
+    for point, time in points[1:]:
+        while len(times) < len(stops) and point == stops[len(times)]:
+            times.append(time)
+    return times
 
 
 def position_at(points: list[Waypoint], now: float) -> tuple[float, float]:
@@ -199,9 +230,10 @@ class Game:
             return
         jam, slowdown = self.shift.road_conditions(vehicle_name, self.now)
         minutes = vehicle.travel_minutes(jam, slowdown)
-        points = route_waypoints(stops, self.now, minutes)
+        closed = self.shift.closed_roads(self.now)
+        points = route_waypoints(stops, self.now, minutes, closed)
         self.trips.append(Trip(vehicle=vehicle_name, points=points))
-        arrivals = arrival_times(points, len(stops))
+        arrivals = arrival_times(points, stops)
         for order_id, payment, arrival in zip(
             self.selected, payments, arrivals, strict=True
         ):
@@ -260,6 +292,8 @@ class Game:
             order_count=self.level.orders,
             cool_down=self.level.cool_down,
             event_kinds=list(self.level.events),
+            rush_orders=self.level.rush_orders,
+            max_distance=self.level.max_distance,
         )
 
     def profit(self) -> float:
