@@ -8,7 +8,7 @@
 - Linus
 
 ## The game
-You run a pizzeria for one shift. Orders appear on a grid city map. You decide which baker bakes which pizza and which vehicle delivers which pizzas. Pizzas cool down over 20 minutes of game time, and payment depends on how warm they arrive. Random events (traffic jams, burnt pizzas, detours, rain, rush hour) disrupt the shift.
+You run a pizzeria for one shift. Orders appear on a grid city map. You decide which baker bakes which pizza and which vehicle delivers which pizzas. Pizzas cool down over 30 minutes of game time, and payment depends on how warm they arrive. Random events (traffic jams, burnt pizzas, detours, rain, rush hour) disrupt the shift.
 
 **Key decision:** batch orders for efficiency vs. dispatch immediately to keep pizzas warm.
 
@@ -17,9 +17,10 @@ At the end of the shift, a results screen shows pizzas delivered, profit, custom
 ## How to run
 ```bash
 uv sync
-uv run main.py            # the game (UI in progress)
+uv run main.py            # play the game
 uv run test_logic.py      # all logic tests
 uv run test_strategy.py   # computer strategy tests
+uv run test_ui.py         # UI helper and game action tests
 uv run example_shift.py   # small example of the game logic
 uv run strategy.py        # computer plays one shift
 ```
@@ -28,13 +29,25 @@ uv run strategy.py        # computer plays one shift
 | File | Purpose | Owner | Status |
 |------|---------|-------|--------|
 | `logic.py` | Pizzas, temperature, bakers, vehicles, orders, shift, scoring | Carla | done |
-| `test_logic.py` | 17 tests with hand-calculated expected values | Carla | done |
+| `test_logic.py` | 18 tests with hand-calculated expected values | Carla | done |
 | `example_shift.py` | Shows how to use `logic.py` | Carla | done |
-| `strategy.py` | Computer strategy (benchmark for the player) | Carla | done |
-| `test_strategy.py` | 4 tests for the computer strategy | Carla | done |
-| `ui.py` | Map, vehicles, screens (pygame) | _tbd_ | open |
-| `events.py` | Random events | _tbd_ | open |
-| `main.py` | Starts the game, connects all parts | all | open |
+| `strategy.py` | Computer strategy (benchmark) and tips for the player | Carla | done |
+| `test_strategy.py` | 8 tests for the computer strategy and the tips | Carla | done |
+| `ui.py` | Map, vehicles, order list, buttons, results screen (pygame) | Carla | done |
+| `test_ui.py` | 6 tests for map helpers and game actions | Carla | done |
+| `events.py` | Random events (traffic jam, rain, rush hour, sick baker) | Helene / Linus | open |
+| `main.py` | Starts the game | Carla | done |
+
+## How to play
+| Action | How |
+|--------|-----|
+| Choose an order to bake | Click a red order (on the map or in the list) |
+| Bake it | Press `1` Fast, `2` Normal or `3` Careful (or click the baker) |
+| Choose pizzas for a trip | Click green (ready) orders – the click order is the route order |
+| Send them | Press `B` Bike, `M` Motorbike or `C` Car (or click the vehicle) |
+| Pause / restart / quit | `P` / `R` / `Esc` |
+
+2 real seconds = 1 game minute (change `SECONDS_PER_GAME_MINUTE` in `ui.py`). 8 orders come in during the first 60 minutes, each in its own time slot, and the shift ends at minute 80 (about 2.5 minutes of real time). The green tip box and the green frame around a button recommend a baker or vehicle. The results screen compares you with the computer strategy on the same shift.
 
 ## Using the game logic (for the UI)
 Everything the UI needs is in the `Shift` class in `logic.py`. The UI only calls these methods – all rules and money are handled there.
@@ -78,10 +91,12 @@ All game values (prices, ingredient cost of 3 EUR, baking times, speeds, trip co
 | Approval request and game plan | Claude drafted the e-mail to the instructor and the game plan document | Edited and sent by us; approved by the instructor |
 | Git and uv setup | Claude explained the steps (clone, `uv init`, `.gitignore`, commit, push) | Ran every command ourselves and checked the result on GitHub |
 | `logic.py` | Claude wrote the code for pizzas, bakers, vehicles, orders and the shift | Went through every function; ran it on our laptop |
-| `test_logic.py`, `test_strategy.py` | Claude wrote the 21 tests | Recalculated every expected value by hand (e.g. Salami ready at minute 6, arrives at 12, 70 % warm, 12 EUR) |
+| `test_logic.py`, `test_strategy.py` | Claude wrote the 26 tests | Recalculated every expected value by hand (e.g. Salami ready at minute 6, arrives at 12, waited 6 of 30 minutes, 80 % warm, 12 EUR) |
 | `strategy.py` | Claude wrote the computer strategy | Checked the vehicle choice rules and two delivery scenarios by hand |
 | `example_shift.py` | Claude wrote the example for the UI team | Ran it and recalculated the output |
-| Game balancing | Claude simulated 20 shifts per option (see table below) | We decided which option to use: keep the 20-minute rule, make vehicles faster |
+| `ui.py`, `main.py`, `test_ui.py` | Claude wrote the pygame interface and its tests, and let a simulated player test a full shift without a window | Played the game ourselves; recalculated the test values (e.g. bike to (2, 0) leaves at 6, arrives at 9, 85 % warm, 12 EUR) |
+| Game balancing | Claude simulated 20 shifts per option (see below) | We decided: first faster vehicles, then after our own playtest slower game speed, 30-minute cool-down and fewer orders |
+| Tips in the game | Claude wrote `recommend_baker` and `recommend_vehicle` and simulated a player who follows them | Idea for tips came from our playtest; recalculated the test cases by hand |
 | Editor warnings | Mistral Vibe was asked to find the 3 type warnings and ran the tests | We did not use its result and fixed the warnings ourselves |
 | README | Claude drafted the structure and text | Checked that every statement matches what actually happened |
 
@@ -106,3 +121,10 @@ All game values (prices, ingredient cost of 3 EUR, baking times, speeds, trip co
   | **Vehicles twice as fast (chosen)** | **+37 EUR** | **4.2 ★** |
 
   We kept the 20-minute cool-down from our original idea and halved all travel times. The computer now earns money, and a player can beat it by batching orders smartly.
+- **Playtest feedback (our own first game):** too many orders too fast and the screen felt confusing; we also wanted more time before pizzas go cold. Changes:
+  - Game speed halved: 2 real seconds per game minute
+  - Cool-down 30 instead of 20 minutes
+  - 8 instead of 12 orders, each in its own time slot (at least 3 minutes apart)
+  - Tip box and green button frames that recommend a baker and a vehicle
+
+  We checked the new values with 20 simulated shifts: the computer earns 45 EUR on average with 5.0 stars. A simulated player who follows the tips earns 51 EUR, beats the computer in 19 of 20 shifts and produces about half the CO₂.

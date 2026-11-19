@@ -8,22 +8,22 @@ from logic import Baker, Order, Pizza, Shift, Vehicle, distance, route_blocks
 def test_temperature():
     pizza = Pizza(kind="Salami", ready_at=0)
     assert pizza.temperature(0) == 100  # fresh from the oven
-    assert pizza.temperature(10) == 50  # 10 of 20 minutes gone
-    assert pizza.temperature(20) == 0  # cold after 20 minutes
-    assert pizza.temperature(30) == 0  # never below 0
+    assert pizza.temperature(15) == 50  # 15 of 30 minutes gone
+    assert pizza.temperature(30) == 0  # cold after 30 minutes
+    assert pizza.temperature(40) == 0  # never below 0
 
 
 def test_payment():
     pizza = Pizza(kind="Salami", ready_at=0)  # price 10 EUR
     assert pizza.payment(0) == 12  # warm: 10 + 2 tip
-    assert pizza.payment(8) == 12  # 60 % warm: still full price
-    assert pizza.payment(10) == 5  # lukewarm: 10 / 2
-    assert pizza.payment(20) == 0  # cold: nothing
+    assert pizza.payment(12) == 12  # 60 % warm: still full price
+    assert pizza.payment(15) == 5  # lukewarm: 10 / 2
+    assert pizza.payment(30) == 0  # cold: nothing
 
 
 def test_ready_later():
     pizza = Pizza(kind="Margherita", ready_at=30)  # baked at minute 30
-    assert pizza.temperature(35) == 75  # 5 minutes waiting
+    assert pizza.temperature(36) == 80  # 6 of 30 minutes waiting
 
 
 def test_bake_time():
@@ -132,7 +132,7 @@ def test_shift_one_delivery():
     shift = make_test_shift()
     assert shift.bake(0, "Test", now=0)  # Salami ready at minute 6
     payments = shift.dispatch("Bike", [0], now=6)  # arrives at 6 + 2*1.5 = 9
-    assert payments == [12]  # waited 3 min -> 85 % warm -> 10 + 2 tip
+    assert payments == [12]  # waited 3 min -> 90 % warm -> 10 + 2 tip
     result = shift.result()
     assert result["delivered"] == 1
     assert result["profit"] == 8  # 12 revenue - 3 ingredients - 1 bike trip
@@ -145,8 +145,8 @@ def test_shift_two_stops():
     shift.bake(0, "Test", now=0)  # Salami 0 -> 6
     shift.bake(1, "Test", now=0)  # Margherita waits for the oven: 6 -> 10
     payments = shift.dispatch("Car", [0, 1], now=10)
-    # Salami arrives 10 + 2*1 = 12, waited 6 min -> 70 % -> 10 + 2 = 12
-    # Margherita arrives 12 + 3*1 = 15, waited 5 min -> 75 % -> 8 + 2 = 10
+    # Salami arrives 10 + 2*1 = 12, waited 6 min -> 80 % -> 10 + 2 = 12
+    # Margherita arrives 12 + 3*1 = 15, waited 5 min -> 83 % -> 8 + 2 = 10
     assert payments == [12, 10]
     result = shift.result()
     assert result["profit"] == 22 - 6 - 5  # revenue - 2 ingredients - car trip
@@ -181,6 +181,13 @@ def test_shift_rules():
         assert False, "should have raised an error"
     except ValueError:
         pass
+
+
+def test_orders_spread_out():
+    for seed in range(1, 21):
+        times = [order.placed_at for order in Shift(seed=seed).orders]
+        assert len(times) == 8
+        assert all(b - a >= 3 for a, b in zip(times, times[1:]))  # no pile-up
 
 
 def test_same_seed_same_orders():

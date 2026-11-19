@@ -3,7 +3,7 @@
 import random
 from dataclasses import dataclass
 
-COOL_DOWN_MINUTES = 20  # after 20 game minutes a pizza is cold
+COOL_DOWN_MINUTES = 30  # after 30 game minutes a pizza is cold
 
 PIZZA_TYPES = {
     "Margherita": {"bake_minutes": 4, "price": 8},
@@ -153,10 +153,15 @@ class Order:
 
 
 def make_orders(rng: random.Random, count: int, shift_minutes: int) -> list[Order]:
-    """Random orders spread over the shift, sorted by time."""
-    times = sorted(rng.randint(0, shift_minutes) for _ in range(count))
+    """Random orders spread evenly over the shift, sorted by time.
+
+    Each order gets its own time slot, so orders never pile up: with 8 orders
+    in 60 minutes there are at least about 4 minutes between two orders.
+    """
+    slot = shift_minutes / count
     orders = []
-    for i, placed_at in enumerate(times):
+    for i in range(count):
+        placed_at = round(i * slot + rng.uniform(0, slot / 2))
         address = SHOP
         while address == SHOP:  # nobody orders from inside the pizzeria
             address = (rng.randint(-5, 5), rng.randint(-5, 5))
@@ -177,7 +182,7 @@ def stars_for(temperature: float) -> int:
 class Shift:
     """One game: all orders, bakers, vehicles and the money."""
 
-    def __init__(self, seed: int = 1, order_count: int = 12, shift_minutes: int = 60):
+    def __init__(self, seed: int = 1, order_count: int = 8, shift_minutes: int = 60):
         self.rng = random.Random(seed)  # same seed = same shift every time
         self.bakers = make_bakers()
         self.vehicles = make_vehicles()
