@@ -12,7 +12,14 @@ from ui import Game
 
 SEED = 1  # same seed = same shift; change it for a different shift
 
-BAKER_KEYS = {pygame.K_1: "Fast", pygame.K_2: "Normal", pygame.K_3: "Careful"}
+BAKER_KEYS = {
+    pygame.K_1: "Fast",
+    pygame.K_2: "Normal",
+    pygame.K_3: "Careful",
+    pygame.K_KP1: "Fast",  # number pad works too
+    pygame.K_KP2: "Normal",
+    pygame.K_KP3: "Careful",
+}
 VEHICLE_KEYS = {pygame.K_b: "Bike", pygame.K_m: "Motorbike", pygame.K_c: "Car"}
 LEVEL_KEYS = {pygame.K_e: "Easy", pygame.K_n: "Normal", pygame.K_h: "Hard"}
 
@@ -61,7 +68,9 @@ def run(seed: int = SEED) -> None:
                     game.bake(BAKER_KEYS[key])
                 elif key in VEHICLE_KEYS:
                     game.dispatch(VEHICLE_KEYS[key])
-            elif event.type == pygame.MOUSEBUTTONDOWN:
+            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                # only the left button: trackpad scrolling also sends
+                # MOUSEBUTTONDOWN events (buttons 4 and 5) that are no clicks
                 if not started:
                     action = screen.handle_click(game, *event.pos, menu=True)
                     if action == "start":

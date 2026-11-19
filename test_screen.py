@@ -54,6 +54,37 @@ def test_start_screen_buttons():
     assert screen.handle_click(game, *start.center, menu=True) == "start"
 
 
+def make_ready_pizza_game() -> tuple[Screen, Game, int]:
+    """A game at the moment the first pizza is ready, screen drawn."""
+    screen = make_screen()
+    game = Game(seed=1)
+    game.shift.bakers[0].burn_risk = 0  # Fast baker never burns in this test
+    first = game.shift.orders[0]
+    game.advance(first.placed_at)
+    game.click_order(first.id)
+    game.bake("Fast")
+    game.advance(10)  # long enough for every pizza type
+    screen.draw(game, started=True)
+    return screen, game, first.id
+
+
+def test_double_click_does_not_unselect():
+    screen, game, order_id = make_ready_pizza_game()
+    x, y = grid_to_pixel(game.shift.find_order(order_id).address)
+    screen.handle_click(game, x, y, now_ms=1000)
+    screen.handle_click(game, x, y, now_ms=1100)  # double click: ignored
+    assert game.selected == [order_id]
+    screen.handle_click(game, x, y, now_ms=1600)  # a real second click
+    assert game.selected == []
+
+
+def test_click_slightly_next_to_pizza():
+    screen, game, order_id = make_ready_pizza_game()
+    x, y = grid_to_pixel(game.shift.find_order(order_id).address)
+    screen.handle_click(game, x + 15, y - 15, now_ms=1000)  # on the badge
+    assert game.selected == [order_id]
+
+
 if __name__ == "__main__":
     # run every function whose name starts with "test_"
     tests = [func for name, func in list(globals().items()) if name.startswith("test_")]

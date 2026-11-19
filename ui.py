@@ -193,6 +193,8 @@ class Game:
             self.message = f"Trip: {self.selected}. Press B, M or C to send."
         elif status == "oven":
             self.message = f"Order {order_id} is still in the oven."
+        elif status == "on way":
+            self.message = f"Order {order_id} is already on the way."
 
     def bake(self, baker_name: str) -> None:
         if self.bake_target is None:

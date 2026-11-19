@@ -186,12 +186,23 @@ class Order:
     placed_at: float  # game minute when the customer ordered
 
 
-def random_address(rng: random.Random, max_distance: int = 10) -> Position:
-    """A customer's crossing, at most max_distance blocks from the pizzeria."""
-    while True:
+def random_address(
+    rng: random.Random, max_distance: int = 10, taken: set[Position] | None = None
+) -> Position:
+    """A customer's crossing, at most max_distance blocks from the pizzeria.
+
+    Crossings in `taken` (other customers of this shift) are avoided, so two
+    pizzas never lie on top of each other on the map. If (almost) every
+    crossing is taken, a used one is allowed again.
+    """
+    taken = taken or set()
+    for attempt in range(200):
         address = (rng.randint(-5, 5), rng.randint(-5, 5))
-        if address != SHOP and distance(address, SHOP) <= max_distance:
-            return address  # nobody orders from inside the pizzeria
+        if address == SHOP or distance(address, SHOP) > max_distance:
+            continue  # nobody orders from inside the pizzeria or too far away
+        if address not in taken or attempt >= 100:
+            return address
+    raise ValueError("no crossing found")  # cannot happen on an 11 x 11 map
 
 
 def make_orders(
@@ -206,7 +217,8 @@ def make_orders(
     orders = []
     for i in range(count):
         placed_at = round(i * slot + rng.uniform(0, slot / 2))
-        address = random_address(rng, max_distance)
+        taken = {order.address for order in orders}
+        address = random_address(rng, max_distance, taken)
         kind = rng.choice(list(PIZZA_TYPES))
         orders.append(Order(id=i, kind=kind, address=address, placed_at=placed_at))
     return orders
@@ -263,7 +275,8 @@ class Shift:
     def add_rush_hour_orders(self) -> None:
         """Extra orders during rush hour, with new ids after the normal ones."""
         for placed_at in rush_hour_times(self.rng, self.events, self.rush_orders):
-            address = random_address(self.rng, self.max_distance)
+            taken = {order.address for order in self.orders}
+            address = random_address(self.rng, self.max_distance, taken)
             kind = self.rng.choice(list(PIZZA_TYPES))
             order_id = len(self.orders)
             self.orders.append(Order(order_id, kind, address, placed_at))

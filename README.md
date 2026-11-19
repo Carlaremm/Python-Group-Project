@@ -20,7 +20,7 @@ At the end of the shift, a results screen shows pizzas delivered, profit, custom
 ```bash
 uv sync
 uv run main.py            # play the game
-uv run pytest             # run all 59 tests at once
+uv run pytest             # run all 62 tests at once
 uv run pytest -v          # the same, with every test name
 uv run example_shift.py   # small example of the game logic
 uv run strategy.py        # computer plays one shift
@@ -30,13 +30,13 @@ uv run strategy.py        # computer plays one shift
 | File | Purpose | Owner | Status |
 |------|---------|-------|--------|
 | `logic.py` | Pizzas, temperature, bakers, vehicles, orders, shift, scoring | Carla | done |
-| `test_logic.py` | 20 tests with hand-calculated expected values | Carla | done |
+| `test_logic.py` | 21 tests with hand-calculated expected values | Carla | done |
 | `example_shift.py` | Shows how to use `logic.py` | Carla | done |
 | `strategy.py` | Computer strategy (benchmark) and tips for the player | Carla | done |
 | `test_strategy.py` | 8 tests for the computer strategy and the tips | Carla | done |
 | `ui.py` | Game state for the screen: selection, trips, tips (no pygame) | Carla | done |
 | `screen.py` | Drawing (pygame): start screen, detailed city map with closures, side panel, results | Carla | done |
-| `test_screen.py` | 3 smoke tests: every screen is drawn, clicks and level buttons work | Carla | done |
+| `test_screen.py` | 5 tests: every screen is drawn, clicks, level buttons, double-click guard | Carla | done |
 | `test_ui.py` | 8 tests for map helpers, routes on the map, game actions and levels | Carla | done |
 | `events.py` | Random events: traffic jam, rain, road works, accident, sick baker, rush hour | Carla | done |
 | `test_events.py` | 10 tests for the events, including a detour around an accident | Carla | done |
@@ -201,3 +201,8 @@ All game values (prices, ingredient cost of 3 EUR, baking times, speeds, trip co
   | 5 s | wins 20 of 20 | wins 3 of 20 | wins 0 of 20 |
 
   Lesson: with these values the hard part is no longer driving or cooling but **how fast you can decide and click**. Easy can be won at a relaxed pace, Normal and Hard need quick decisions and batching.
+- **"Sometimes I could not select a pizza" (third playtest).** We measured the frame time first: about 2 ms per frame, so the game itself never froze. The problem was the click handling:
+  - In about half of all shifts two customers ordered from the **same crossing**, so one pizza lay hidden under the other and a click always selected the same one. Now every customer gets their own crossing.
+  - A **double click** (or a shaky trackpad tap) selected a ready pizza and unselected it straight away. A second click on the same order within 0.35 s is now ignored.
+  - **Trackpad scrolling** sends mouse-button events (buttons 4 and 5) that pygame reports like clicks. Only the left button counts now.
+  - Clicks are now checked against the drawn pizza (24 px around it), not only against the grid cell. Clicking an order that is already on the way now shows a message instead of doing nothing, and the number pad keys 1–3 work as well.

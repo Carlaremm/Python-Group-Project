@@ -83,6 +83,7 @@ STATUS_LABEL = {
 BAKER_KEY = {"Fast": "1", "Normal": "2", "Careful": "3"}
 VEHICLE_KEY = {"Bike": "B", "Motorbike": "M", "Car": "C"}
 LEVEL_KEY = {"Easy": "E", "Normal": "N", "Hard": "H"}
+DOUBLE_CLICK_MS = 350  # a second click on the same order within this time is ignored
 LEVEL_COLOUR = {"Easy": BASIL, "Normal": CHEESE, "Hard": TOMATO}
 
 
@@ -106,6 +107,8 @@ class Screen:
         self.fonts: dict[tuple[int, bool], pygame.font.Font] = {}
         self.buttons: list[tuple[pygame.Rect, str, str]] = []  # rect, kind, value
         self.city: pygame.Surface | None = None  # the static map, drawn once
+        self.pizza_spots: list[tuple[int, int, int]] = []  # x, y, order id
+        self.last_click: tuple[int, int] = (-1, -DOUBLE_CLICK_MS)  # order id, ms
 
     # ---------- small drawing tools ----------
     def font(self, size: int, bold: bool = False) -> pygame.font.Font:
@@ -278,6 +281,7 @@ class Screen:
         if "rain" in kinds:
             self.draw_rain(game.now)
         self.draw_shop(*grid_to_pixel(SHOP))
+        self.pizza_spots = []
         for order_id in game.visible_orders():
             x, y = grid_to_pixel(game.shift.find_order(order_id).address)
             colour = STATUS_COLOUR[game.status(order_id)]
@@ -286,6 +290,7 @@ class Screen:
                 radius = 26 + 4 * math.sin(game.now * 6)
                 pygame.draw.circle(self.surface, colour, (x, y), radius, 3)
             self.draw_pizza(x, y, colour, label=str(order_id), selected=chosen)
+            self.pizza_spots.append((x, y, order_id))
         for trip in game.trips:
             gx, gy = position_at(trip.points, game.now)
             self.draw_vehicle(trip.vehicle, *to_pixel(gx, gy))
@@ -706,11 +711,20 @@ class Screen:
             self.text(score["date"], row.right - 120, y + 12, MUTED, 17)
 
     # ---------- clicks ----------
-    def handle_click(self, game: Game, x: int, y: int, menu: bool = False) -> str:
+    def handle_click(
+        self,
+        game: Game,
+        x: int,
+        y: int,
+        menu: bool = False,
+        now_ms: int | None = None,
+    ) -> str:
         """Pass a click to the game. Returns "start", a level name or "".
 
         menu=True on the start screen: only the buttons count, not the map.
+        now_ms: time of the click in milliseconds (for the double-click guard).
         """
+        now_ms = pygame.time.get_ticks() if now_ms is None else now_ms
         for rect, kind, value in self.buttons:
             if rect.collidepoint(x, y):
                 if kind == "start":
@@ -718,7 +732,7 @@ class Screen:
                 if kind == "level":
                     return value
                 if kind == "order":
-                    game.click_order(int(value))
+                    self.click_order(game, int(value), now_ms)
                 elif kind == "baker":
                     game.bake(value)
                 elif kind == "vehicle":
@@ -726,9 +740,25 @@ class Screen:
                 return ""
         if menu:
             return ""
-        position = pixel_to_grid(x, y)
+        for px, py, order_id in reversed(self.pizza_spots):  # pizza on top first
+            if (x - px) ** 2 + (y - py) ** 2 <= 24**2:
+                self.click_order(game, order_id, now_ms)
+                return ""
+        position = pixel_to_grid(x, y)  # click next to a pizza: same crossing
         for order_id in game.visible_orders():
             if game.shift.find_order(order_id).address == position:
-                game.click_order(order_id)
+                self.click_order(game, order_id, now_ms)
                 return ""
         return ""
+
+    def click_order(self, game: Game, order_id: int, now_ms: int) -> None:
+        """Select an order, but ignore a second click on it within 0.35 s.
+
+        Without this guard a double click (or a shaky trackpad tap) would
+        select a ready pizza and immediately unselect it again.
+        """
+        last_id, last_ms = self.last_click
+        if order_id == last_id and now_ms - last_ms < DOUBLE_CLICK_MS:
+            return
+        self.last_click = (order_id, now_ms)
+        game.click_order(order_id)

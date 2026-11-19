@@ -199,6 +199,12 @@ def test_orders_spread_out():
         assert all(b - a >= 3 for a, b in pairwise(times))  # no pile-up
 
 
+def test_every_customer_has_own_crossing():
+    for seed in range(1, 21):
+        addresses = [order.address for order in Shift(seed=seed).orders]
+        assert len(addresses) == len(set(addresses))  # no pizzas on top of each other
+
+
 def test_customers_close_by():
     for seed in range(1, 21):
         shift = Shift(seed=seed, max_distance=5)
