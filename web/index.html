@@ -5,19 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pizza Rush</title>
 <style>
-  :root { --cream: #faf6ee; --ink: #2d2826; --muted: #8c847c; --tomato: #d64534; }
+  :root { --cream: #f6f2eb; --ink: #221e1c; --muted: #7a726a; --tomato: #da4836; }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--cream); color: var(--ink);
-    font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+    font-family: Inter, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
   main { max-width: 1280px; margin: 0 auto; padding: 12px; }
   #game { position: relative; width: 100%; aspect-ratio: 1280 / 724;
-    background: var(--cream); border-radius: 14px; overflow: hidden;
-    box-shadow: 0 2px 14px rgba(45, 40, 38, 0.12); }
-  canvas { display: block; width: 100%; height: 100%; outline: none; }
+    background: var(--cream); border-radius: 18px; overflow: hidden;
+    box-shadow: 0 8px 32px rgba(60, 40, 20, 0.12); }
+  canvas { display: block; width: 100% !important; height: 100% !important; outline: none; }
   #loader { position: absolute; inset: 0; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 14px; background: var(--cream);
     text-align: center; padding: 24px; }
-  #loader h1 { margin: 0; font-size: clamp(36px, 7vw, 72px); color: var(--tomato); }
+  #loader h1 { margin: 0; font-size: clamp(36px, 7vw, 72px); font-weight: 800;
+    letter-spacing: -0.02em; color: var(--ink); }
   #status { font-size: 18px; color: var(--muted); }
   .bar { width: min(360px, 70%); height: 10px; border-radius: 5px; background: #e6decf; overflow: hidden; }
   .bar div { height: 100%; width: 0; background: var(--tomato); transition: width 0.4s; }
@@ -28,7 +29,7 @@
 <body>
 <main>
   <div id="game">
-    <canvas id="canvas" tabindex="0" width="1280" height="724"></canvas>
+    <canvas id="canvas" tabindex="0" width="2560" height="1448"></canvas>
     <div id="loader">
       <h1>Pizza Rush</h1>
       <div id="status">Starting …</div>
@@ -133,6 +134,12 @@
     step("Loading the pizzeria …", 75);
     for (const name of FILES) {
       pyodide.FS.writeFile(name, await loadFile(name));
+    }
+    // the Inter fonts, built into the page as base64 by web/build.py
+    pyodide.FS.mkdirTree("assets/fonts");
+    for (const font of document.querySelectorAll('script[type="font/ttf"]')) {
+      const bytes = Uint8Array.from(atob(font.textContent.trim()), (c) => c.charCodeAt(0));
+      pyodide.FS.writeFile("assets/fonts/" + font.dataset.name, bytes);
     }
     pyodide.canvas.setCanvas2D(canvas);
     step("Ready!", 100);

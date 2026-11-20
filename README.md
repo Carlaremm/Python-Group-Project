@@ -20,7 +20,7 @@ At the end of the shift, a results screen shows pizzas delivered, profit, custom
 ```bash
 uv sync
 uv run main.py            # play the game
-uv run pytest             # run all 63 tests at once
+uv run pytest             # run all 65 tests at once
 uv run pytest -v          # the same, with every test name
 uv run example_shift.py   # small example of the game logic
 uv run web/build.py       # build the browser version (web/pizza-rush.html)
@@ -30,10 +30,12 @@ uv run strategy.py        # computer plays one shift
 ## Play in the browser
 The same Python files also run in the browser, without installing anything: the page loads Python (Pyodide) and pygame-ce from a CDN and starts `main.run()`.
 
-1. `uv run web/build.py` copies all game files into one page: `web/pizza-rush.html` (not in git, it is rebuilt from the code).
-2. Open it in Chrome, Firefox or Edge, or publish it as a web page and share the link. The first start takes a few seconds.
+1. `uv run web/build.py` copies all game files into one page: `web/pizza-rush.html`, and the same page as `web/site/index.html` (both not in git, they are rebuilt from the code).
+2. Open `web/pizza-rush.html` in Chrome, Firefox or Edge, or upload `web/site/index.html` to a web host such as GitHub Pages and share the link. The first start takes a few seconds.
 
-In the browser the highscores are kept in the browser's localStorage instead of `highscores.json`, and `Esc` does nothing (a web page cannot close itself).
+Not every host works: a Claude artifact page blocks the downloads Pyodide needs (content security policy, `connect-src`), so the game stays on the loading screen there. We added error messages to the loading screen to find this out.
+
+In the browser the highscores are kept in the browser's localStorage instead of `highscores.json`, and `Esc` and `F` do nothing (a web page cannot close itself; use the browser's own full screen instead). The page draws the game at double size (2560 × 1448) and the browser scales it to the window, so it stays sharp on high-resolution screens.
 
 ## Project structure
 | File | Purpose | Owner | Status |
@@ -44,8 +46,9 @@ In the browser the highscores are kept in the browser's localStorage instead of 
 | `strategy.py` | Computer strategy (benchmark) and tips for the player | Carla | done |
 | `test_strategy.py` | 8 tests for the computer strategy and the tips | Carla | done |
 | `ui.py` | Game state for the screen: selection, trips, tips (no pygame) | Carla | done |
-| `screen.py` | Drawing (pygame): start screen, detailed city map with closures, side panel, results | Carla | done |
-| `test_screen.py` | 5 tests: every screen is drawn, clicks, level buttons, double-click guard | Carla | done |
+| `screen.py` | Drawing (pygame) at double resolution: start screen, city map with closures, side panel, results | Carla | done |
+| `test_screen.py` | 7 tests: every screen is drawn, clicks, level buttons, double-click guard, fonts, mouse in a bigger window | Carla | done |
+| `assets/fonts/` | Inter font (SIL Open Font License, see `OFL.txt`), reduced to the characters we use | Carla | done |
 | `test_ui.py` | 8 tests for map helpers, routes on the map, game actions and levels | Carla | done |
 | `events.py` | Random events: traffic jam, rain, road works, accident, sick baker, rush hour | Carla | done |
 | `test_events.py` | 10 tests for the events, including a detour around an accident | Carla | done |
@@ -68,6 +71,7 @@ In the browser the highscores are kept in the browser's localStorage instead of 
 | Choose pizzas for a trip | Click green (ready) orders – the click order is the route order |
 | Send them | Press `B` Bike, `M` Motorbike or `C` Car (or click the vehicle) |
 | Pause / restart / quit | `P` / `R` / `Esc` |
+| Full screen on / off | `F` (`Esc` leaves full screen) |
 | Results screen | `R` same level again, `SPACE` back to the start screen |
 
 The start screen explains the rules. Choose a level with `E`, `N`, `H` (or click it) and press SPACE. Orders come in during the first 60 game minutes, each in its own time slot, and the shift ends at minute 80.
@@ -125,6 +129,8 @@ Everything the UI needs is in the `Shift` class in `logic.py`. The UI only calls
 - **Could:** computer strategy comparison, thermo box upgrade, highscore table
 
 ## Assumptions
+The font is Inter by Rasmus Andersson (SIL Open Font License 1.1); the licence is in `assets/fonts/OFL.txt`.
+
 All game values (prices, ingredient cost of 3 EUR, baking times, speeds, trip costs, CO₂ per block) are our own assumptions for gameplay, not real data. They are tuned through playtesting.
 
 ## AI disclosure
@@ -151,6 +157,7 @@ All game values (prices, ingredient cost of 3 EUR, baking times, speeds, trip co
 | Design (`screen.py`, `main.py`, `test_screen.py`) | Claude redesigned the screens: start screen, side panel with cards, city map with houses, pizza and vehicle icons, results with bars | We chose which parts to redesign after our playtest and checked every screen ourselves |
 | Levels, highscores, pytest (`ui.py`, `highscores.py`, `main.py`, tests) | Claude wrote the levels, the highscore list and its tests, set up the tests for pytest and made the README screenshot; it simulated 20 shifts per level | We chose the features; checked the level values against the simulation and recalculated new test values by hand (e.g. Hard: Salami after 10 of 20 minutes = 50 % warm, 5 EUR) |
 | Levels v2, closed streets, detailed map (`roads.py`, `events.py`, `ui.py`, `screen.py`, tests) | Claude wrote the route search, the closures, the new levels and the map drawing, and simulated 20 shifts per level | Ideas (new levels, closed streets, more map detail) came from our playtest; recalculated the detour tests by hand (e.g. 4 blocks * 1 min = 4 min for the bike) |
+| High-resolution design (`screen.py`, `main.py`, `web/`) | Claude rewrote the drawing for double resolution with the Inter font, soft shadows, hover effects and full screen, and made the static map a cached picture | The wish for a nicer, sharper design was ours; we checked every screen and the frame time ourselves |
 | Browser version (`web/`, `main.py`, `highscores.py`) | Claude made the game loop async, added browser storage for highscores and wrote the web page and build script | We tested the page in the browser ourselves |
 | `events.py`, `test_events.py` | Claude wrote the events, connected them to the shift and the UI, and re-ran the balancing simulation | Event list came from our game plan; recalculated the test cases by hand (e.g. car in a traffic jam: 2 blocks * 2 min = 4 min) |
 | Editor warnings | Mistral Vibe was asked to find the 3 type warnings and ran the tests | We did not use its result and fixed the warnings ourselves |
@@ -218,3 +225,4 @@ All game values (prices, ingredient cost of 3 EUR, baking times, speeds, trip co
   - A **double click** (or a shaky trackpad tap) selected a ready pizza and unselected it straight away. A second click on the same order within 0.35 s is now ignored.
   - **Trackpad scrolling** sends mouse-button events (buttons 4 and 5) that pygame reports like clicks. Only the left button counts now.
   - Clicks are now checked against the drawn pizza (24 px around it), not only against the grid cell. Clicking an order that is already on the way now shows a message instead of doing nothing, and the number pad keys 1–3 work as well.
+- **Higher-quality design and resolution.** Our wish: a nicer design that is also sharp on high-resolution screens. Now everything is drawn at double size (2560 × 1448 pixels) and scaled to the window, with the Inter font, soft shadows under cards and buttons, a hand pointer and hover effects, and `F` for full screen. The first version needed 28 ms per frame (too close to the 33 ms for 30 frames per second). We measured that most time went into copying transparent pictures, so the background, the map and the empty panel cards are now drawn once and reused: 18 ms per frame in a normal window and 7 ms in the browser size. A new test checks that clicks still hit the right button when the window has a different size.

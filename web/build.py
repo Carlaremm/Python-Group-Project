@@ -1,7 +1,7 @@
 """Build the browser version of Pizza Rush as one HTML file.
 
 Run from the project folder:  uv run web/build.py
-It copies every game file into web/index.html and writes
+It copies every game file and the fonts into web/index.html and writes
 web/pizza-rush.html, a single page you can open in a browser, and the same
 page as web/site/index.html, ready to upload to a web host (GitHub Pages).
 Python (Pyodide) is loaded from the jsDelivr CDN.
@@ -13,6 +13,7 @@ pyodide-lock.json and the pygame-ce wheel from the Pyodide 0.27.7 release).
 This is for hosts that do not allow loading from a CDN.
 """
 
+import base64
 import html
 import sys
 from pathlib import Path
@@ -28,6 +29,7 @@ FILES = [
     "strategy.py",
     "highscores.py",
 ]
+FONTS = PROJECT / "assets" / "fonts"
 MARKER = "<!-- PYTHON FILES -->"
 
 
@@ -42,6 +44,10 @@ def build(local: bool = False) -> Path:
             f'<script type="text/x-python" data-name="{html.escape(name)}">\n'
             f"{code}</script>"
         )
+    for font in sorted(FONTS.glob("*.ttf")):  # fonts as text (base64)
+        data = base64.b64encode(font.read_bytes()).decode("ascii")
+        tag = f'<script type="font/ttf" data-name="{font.name}">'
+        blocks.append(f"{tag}{data}</script>")
     if local:  # Pyodide files lie next to the page
         blocks.append('<script>window.PYODIDE_BASE = "./";</script>')
     page = template.replace(MARKER, "\n".join(blocks))

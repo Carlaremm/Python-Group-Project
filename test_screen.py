@@ -9,7 +9,7 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"  # no window during tests
 
 import pygame
 
-from screen import HEIGHT, WIDTH, Screen
+from screen import FONT_DIR, FONT_FILES, HEIGHT, SCALE, WIDTH, Screen
 from ui import END_MINUTE, Game, grid_to_pixel
 
 
@@ -83,6 +83,23 @@ def test_click_slightly_next_to_pizza():
     x, y = grid_to_pixel(game.shift.find_order(order_id).address)
     screen.handle_click(game, x + 15, y - 15, now_ms=1000)  # on the badge
     assert game.selected == [order_id]
+
+
+def test_fonts_are_in_the_project():
+    for name in FONT_FILES.values():
+        assert (FONT_DIR / name).exists(), name
+
+
+def test_mouse_in_bigger_window_maps_to_game_pixels():
+    pygame.init()
+    screen = Screen(pygame.display.set_mode((WIDTH * SCALE, HEIGHT * SCALE)))
+    screen.draw(Game(seed=1), started=False)  # double size: browser version
+    assert screen.to_logical(WIDTH, HEIGHT) == (WIDTH // 2, HEIGHT // 2)
+    screen.set_window(pygame.display.set_mode((1600, 1200)))  # other shape
+    screen.draw(Game(seed=1), started=False)
+    left, top = screen.view.topleft
+    assert left == 0 and top > 0  # bars above and below the game
+    assert screen.to_logical(left, top) == (0, 0)
 
 
 if __name__ == "__main__":
