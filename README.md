@@ -173,6 +173,7 @@ All game values (prices, ingredient cost of 3 EUR, baking times, speeds, trip co
 | Website online, loading bug (`.github/workflows/pages.yml`, `web/index.html`) | Claude Code wrote the GitHub Pages workflow and found why the game hung in the browser (the fonts were written to a folder that did not exist, error 44) and fixed it | We noticed that the game did not load in the browser and checked after the fix that it starts locally and on GitHub Pages; the wish to publish the website was ours |
 | `events.py`, `test_events.py` | Claude wrote the events, connected them to the shift and the UI, and re-ran the balancing simulation | Event list came from our game plan; recalculated the test cases by hand (e.g. car in a traffic jam: 2 blocks * 2 min = 4 min) |
 | Editor warnings | Mistral Vibe was asked to find the 3 type warnings and ran the tests | We did not use its result and fixed the warnings ourselves |
+| `strategy.py` ruff warning | Claude Code found the B905 warning and added `strict=True` to `zip` | We checked that every pizza gets one arrival time and that the tests still pass |
 | `AGENTS.md`, verify skill | Claude drafted the agent rules and the skill from the course template | We checked that every rule matches how we actually work |
 | README | Claude drafted the structure and text | Checked that every statement matches what actually happened |
 
