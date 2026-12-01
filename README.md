@@ -49,6 +49,7 @@ In the browser the highscores are kept in the browser's localStorage instead of 
 | `screen.py` | Drawing (pygame) at double resolution: start screen, city map with closures, side panel, results | Carla | done |
 | `test_screen.py` | 7 tests: every screen is drawn, clicks, level buttons, double-click guard, fonts, mouse in a bigger window | Carla | done |
 | `assets/fonts/` | Inter font (SIL Open Font License, see `OFL.txt`), reduced to the characters we use | Carla | done |
+| `AGENTS.md`, `.vibe/skills/verify/` | Rules for AI agents in this repo, and a skill that checks a change before a commit | Carla | done |
 | `test_ui.py` | 8 tests for map helpers, routes on the map, game actions and levels | Carla | done |
 | `events.py` | Random events: traffic jam, rain, road works, accident, sick baker, rush hour | Carla | done |
 | `test_events.py` | 10 tests for the events, including a detour around an accident | Carla | done |
@@ -161,6 +162,7 @@ All game values (prices, ingredient cost of 3 EUR, baking times, speeds, trip co
 | Browser version (`web/`, `main.py`, `highscores.py`) | Claude made the game loop async, added browser storage for highscores and wrote the web page and build script | We tested the page in the browser ourselves |
 | `events.py`, `test_events.py` | Claude wrote the events, connected them to the shift and the UI, and re-ran the balancing simulation | Event list came from our game plan; recalculated the test cases by hand (e.g. car in a traffic jam: 2 blocks * 2 min = 4 min) |
 | Editor warnings | Mistral Vibe was asked to find the 3 type warnings and ran the tests | We did not use its result and fixed the warnings ourselves |
+| `AGENTS.md`, verify skill | Claude drafted the agent rules and the skill from the course template | We checked that every rule matches how we actually work |
 | README | Claude drafted the structure and text | Checked that every statement matches what actually happened |
 
 ### Our rules for using AI
