@@ -48,7 +48,8 @@ def recommend_vehicle(
         if vehicle.busy_until > now or vehicle.capacity < len(order_ids):
             continue
         arrivals = shift.preview_arrivals(vehicle.name, stops, now)  # test drive
-        coldest = min(p.temperature(t) for p, t in zip(pizzas, arrivals))
+        pairs = zip(pizzas, arrivals, strict=True)  # one arrival per pizza
+        coldest = min(p.temperature(t) for p, t in pairs)
         options.append((vehicle, coldest))
     if not options:
         return None, f"No vehicle at the shop can take {len(order_ids)} pizza(s)."
