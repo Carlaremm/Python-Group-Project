@@ -141,6 +141,7 @@ All game values (prices, ingredient cost of 3 EUR, baking times, speeds, trip co
 |------|-------|-------|
 | Claude | Claude Opus 5.5 | claude.ai chat (planning, code, explanations) |
 | Mistral Vibe | GLM-5.3 Flash (Mistral hosted) | Agent panel in Zed |
+| Claude Code | Claude Opus 5.5 | Terminal in the project folder (explaining the project structure, git commands) |
 
 ### What we used AI for and what we verified
 | Task | AI contribution | What we did and verified ourselves |
