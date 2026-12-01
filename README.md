@@ -20,18 +20,23 @@ At the end of the shift, a results screen shows pizzas delivered, profit, custom
 ```bash
 uv sync
 uv run main.py            # play the game
-uv run pytest             # run all 65 tests at once
+uv run pytest             # run all 68 tests at once
 uv run pytest -v          # the same, with every test name
 uv run example_shift.py   # small example of the game logic
-uv run web/build.py       # build the browser version (web/pizza-rush.html)
+uv run web/build.py       # build the browser version and the website (web/site/)
 uv run strategy.py        # computer plays one shift
 ```
 
 ## Play in the browser
 The same Python files also run in the browser, without installing anything: the page loads Python (Pyodide) and pygame-ce from a CDN and starts `main.run()`.
 
-1. `uv run web/build.py` copies all game files into one page: `web/pizza-rush.html`, and the same page as `web/site/index.html` (both not in git, they are rebuilt from the code).
-2. Open `web/pizza-rush.html` in Chrome, Firefox or Edge, or upload `web/site/index.html` to a web host such as GitHub Pages and share the link. The first start takes a few seconds.
+1. `uv run web/build.py` copies all game files into one page, `web/pizza-rush.html`, and builds the project website in `web/site/` (both not in git, they are rebuilt from the code):
+   - `index.html`: landing page (from `web/landing.html`) with the rules, levels, controls, team and a big "Play in the browser" button
+   - `play.html`: the game, the same page as `web/pizza-rush.html`
+   - `screenshot.png` and `fonts/` (Inter and its licence)
+2. Open `web/pizza-rush.html` in Chrome, Firefox or Edge, or open `web/site/index.html` through a local server (`python3 -m http.server -d web/site`, then http://localhost:8000). The first start takes a few seconds.
+
+**Online:** https://carlaremm.github.io/Python-Group-Project/ – the workflow `.github/workflows/pages.yml` runs `web/build.py` on GitHub after every push to `main` and publishes `web/site/` on GitHub Pages. One-time setup: the repository must be public, and under Settings > Pages the source must be "GitHub Actions".
 
 Not every host works: a Claude artifact page blocks the downloads Pyodide needs (content security policy, `connect-src`), so the game stays on the loading screen there. We added error messages to the loading screen to find this out.
 
@@ -59,7 +64,10 @@ In the browser the highscores are kept in the browser's localStorage instead of 
 | `test_highscores.py` | 6 tests, each with its own temporary file or a fake browser storage | Carla | done |
 | `main.py` | Game loop: keys, clicks, clock, saving highscores (start with `uv run main.py`) | Carla | done |
 | `web/index.html` | Web page that runs the game in the browser (Pyodide + pygame-ce) | Carla | done |
-| `web/build.py` | Puts all game files into one page: `web/pizza-rush.html` | Carla | done |
+| `web/build.py` | Puts all game files into one page (`web/pizza-rush.html`) and builds the website in `web/site/` | Carla | done |
+| `web/landing.html` | Landing page of the project website, same colours and font as the game | Carla | done |
+| `.github/workflows/pages.yml` | Builds the website and publishes it on GitHub Pages after every push to `main` | Carla | done |
+| `test_build.py` | 3 tests: the website folder has the landing page, game, screenshot and fonts | Carla | done |
 | `docs/screenshot.png` | Screenshot for this README | Carla | done |
 
 `highscores.json` is created by the game and is not in git (see `.gitignore`), so every player keeps their own list.
@@ -161,6 +169,8 @@ All game values (prices, ingredient cost of 3 EUR, baking times, speeds, trip co
 | Levels v2, closed streets, detailed map (`roads.py`, `events.py`, `ui.py`, `screen.py`, tests) | Claude wrote the route search, the closures, the new levels and the map drawing, and simulated 20 shifts per level | Ideas (new levels, closed streets, more map detail) came from our playtest; recalculated the detour tests by hand (e.g. 4 blocks * 1 min = 4 min for the bike) |
 | High-resolution design (`screen.py`, `main.py`, `web/`) | Claude rewrote the drawing for double resolution with the Inter font, soft shadows, hover effects and full screen, and made the static map a cached picture | The wish for a nicer, sharper design was ours; we checked every screen and the frame time ourselves |
 | Browser version (`web/`, `main.py`, `highscores.py`) | Claude made the game loop async, added browser storage for highscores and wrote the web page and build script | We tested the page in the browser ourselves |
+| Project website (`web/landing.html`, `web/build.py`, `test_build.py`) | Claude Code wrote the landing page (colours from `screen.py`, level values from `ui.py`), extended the build script and wrote the tests; it checked the page in a local server on laptop and phone width | Idea and content of the website (sections, design, build) came from us; we read Claude Code's plan before it changed anything, opened `web/site/` locally and tried the landing page and the play button, and compared the level values with `LEVELS` in `ui.py` and the keys with `main.py` |
+| Website online, loading bug (`.github/workflows/pages.yml`, `web/index.html`) | Claude Code wrote the GitHub Pages workflow and found why the game hung in the browser (the fonts were written to a folder that did not exist, error 44) and fixed it | We noticed that the game did not load in the browser and checked after the fix that it starts locally; the wish to publish the website was ours |
 | `events.py`, `test_events.py` | Claude wrote the events, connected them to the shift and the UI, and re-ran the balancing simulation | Event list came from our game plan; recalculated the test cases by hand (e.g. car in a traffic jam: 2 blocks * 2 min = 4 min) |
 | Editor warnings | Mistral Vibe was asked to find the 3 type warnings and ran the tests | We did not use its result and fixed the warnings ourselves |
 | `AGENTS.md`, verify skill | Claude drafted the agent rules and the skill from the course template | We checked that every rule matches how we actually work |

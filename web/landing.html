@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pizza Rush</title>
+<meta name="description" content="Run one shift of a Hamburg pizzeria: bake, deliver and
+  keep the pizzas warm. A Python game you can play in the browser.">
+<!-- Landing page for Pizza Rush. web/build.py copies it to web/site/index.html,
+     next to play.html (the game), screenshot.png and the fonts folder. -->
+<style>
+  @font-face { font-family: Inter; font-weight: 400; src: url("fonts/Inter-Regular.ttf"); }
+  @font-face { font-family: Inter; font-weight: 600; src: url("fonts/Inter-SemiBold.ttf"); }
+  @font-face { font-family: Inter; font-weight: 700; src: url("fonts/Inter-Bold.ttf"); }
+  @font-face { font-family: "Inter Display"; font-weight: 800;
+    src: url("fonts/InterDisplay-ExtraBold.ttf"); }
+
+  /* colours from screen.py */
+  :root {
+    --cream: #f6f2eb;     /* BG */
+    --card: #ffffff;      /* CARD */
+    --line: #e9e2d7;      /* LINE */
+    --ink: #221e1c;       /* INK */
+    --muted: #7a726a;     /* MUTED */
+    --tomato: #da4836;    /* TOMATO */
+    --tomato-dark: #a82a20; /* TOMATO_DARK */
+    --basil: #348c58;     /* BASIL */
+    --cheese: #e2961e;    /* CHEESE */
+    --shadow: 0 8px 32px rgba(60, 40, 20, 0.12); /* SHADOW */
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--cream); color: var(--ink);
+    font-family: Inter, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    font-size: 17px; line-height: 1.55; }
+  main { max-width: 1080px; margin: 0 auto; padding: 0 16px 48px; }
+  h1, h2 { font-family: "Inter Display", Inter, sans-serif; font-weight: 800;
+    letter-spacing: -0.02em; line-height: 1.1; margin: 0; }
+  h2 { font-size: clamp(26px, 4vw, 34px); margin: 56px 0 18px; }
+  h3 { margin: 0 0 6px; font-size: 19px; font-weight: 700; }
+  p { margin: 0 0 12px; }
+  a { color: var(--tomato-dark); }
+
+  .card { background: var(--card); border-radius: 18px; box-shadow: var(--shadow);
+    padding: 22px; }
+  .grid { display: grid; gap: 18px; grid-template-columns: repeat(3, 1fr); }
+
+  /* top: title, one sentence, play button */
+  header { text-align: center; padding: 56px 0 32px; }
+  header h1 { font-size: clamp(48px, 11vw, 96px); }
+  header h1 span { color: var(--tomato); }
+  .lead { max-width: 680px; margin: 18px auto 28px; font-size: 19px; color: var(--muted); }
+  .play { display: inline-block; background: var(--tomato); color: #fff;
+    font-size: 22px; font-weight: 700; text-decoration: none; padding: 18px 40px;
+    border-radius: 999px; box-shadow: 0 6px 20px rgba(218, 72, 54, 0.35);
+    transition: background 0.15s, transform 0.15s; }
+  .play:hover, .play:focus-visible { background: var(--tomato-dark); transform: translateY(-2px); }
+  .note { font-size: 14px; color: var(--muted); margin-top: 14px; }
+
+  .shot { display: block; width: 100%; height: auto; border-radius: 18px;
+    box-shadow: var(--shadow); }
+
+  /* how to play: three numbered steps */
+  .step .num { display: inline-flex; align-items: center; justify-content: center;
+    width: 40px; height: 40px; border-radius: 50%; color: #fff; font-weight: 700;
+    margin-bottom: 12px; }
+  .bake .num { background: var(--tomato); }
+  .deliver .num { background: var(--basil); }
+  .warm .num { background: var(--cheese); }
+
+  /* levels */
+  .level { border-top: 6px solid var(--basil); }
+  .level.normal { border-top-color: var(--cheese); }
+  .level.hard { border-top-color: var(--tomato); }
+  .level ul { margin: 8px 0 0; padding-left: 20px; }
+
+  /* controls */
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 12px 18px;
+    align-items: center; }
+  kbd { display: inline-block; min-width: 32px; padding: 3px 9px; text-align: center;
+    font-family: inherit; font-weight: 600; background: var(--cream);
+    border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 8px;
+    margin-right: 4px; }
+
+  .two { display: grid; gap: 18px; grid-template-columns: 1fr 1fr; }
+  footer { text-align: center; color: var(--muted); font-size: 14px; padding: 40px 16px; }
+
+  @media (max-width: 760px) {
+    .grid, .two { grid-template-columns: 1fr; }
+    header { padding-top: 36px; }
+    .play { font-size: 20px; padding: 16px 32px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Pizza <span>Rush</span></h1>
+    <p class="lead">Run one shift of a Hamburg pizzeria: tell your bakers what to bake,
+      send bikes, motorbikes and cars through traffic jams, rain and road works, and
+      deliver the pizzas warm enough to beat the computer opponent.</p>
+    <a class="play" href="play.html">Play in the browser</a>
+    <p class="note">Nothing to install. The first start loads Python into your browser
+      and takes a few seconds. Works best on a laptop with a keyboard.</p>
+  </header>
+
+  <img class="shot" src="screenshot.png" width="1280" height="724"
+    alt="Pizza Rush on Hard: road works and an accident close streets, vehicles drive
+    around them">
+
+  <h2>How to play</h2>
+  <div class="grid">
+    <div class="card step bake">
+      <div class="num">1</div>
+      <h3>Bake</h3>
+      <p>Click a red order and choose a baker: Fast, Normal or Careful. Fast bakers
+        are quick but burn more pizzas.</p>
+    </div>
+    <div class="card step deliver">
+      <div class="num">2</div>
+      <h3>Deliver</h3>
+      <p>Click the green, ready pizzas in the order you want to drive and send a bike,
+        motorbike or car. Closed streets mean a detour.</p>
+    </div>
+    <div class="card step warm">
+      <div class="num">3</div>
+      <h3>Keep it warm</h3>
+      <p>Pizzas cool down while they wait. The warmer they arrive, the more you earn.
+        Collect several orders in one trip, or go right away?</p>
+    </div>
+  </div>
+
+  <h2>Levels</h2>
+  <!-- values from LEVELS in ui.py -->
+  <div class="grid">
+    <div class="card level easy">
+      <h3>Easy</h3>
+      <ul>
+        <li>8 orders + 3 at rush hour</li>
+        <li>Pizzas stay warm for 40 min</li>
+        <li>Customers at most 5 blocks away</li>
+        <li>Slower clock: 2 s per game minute</li>
+      </ul>
+    </div>
+    <div class="card level normal">
+      <h3>Normal</h3>
+      <ul>
+        <li>10 orders + 3 at rush hour</li>
+        <li>Pizzas stay warm for 30 min</li>
+        <li>Customers at most 6 blocks away</li>
+        <li>1.5 s per game minute</li>
+      </ul>
+    </div>
+    <div class="card level hard">
+      <h3>Hard</h3>
+      <ul>
+        <li>13 orders + 4 at rush hour</li>
+        <li>Pizzas stay warm for 30 min</li>
+        <li>Customers at most 7 blocks away</li>
+        <li>An extra accident and traffic jam</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>Controls</h2>
+  <div class="card keys">
+    <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></div><div>Bake with the Fast, Normal or Careful baker</div>
+    <div><kbd>B</kbd><kbd>M</kbd><kbd>C</kbd></div><div>Send the Bike, Motorbike or Car</div>
+    <div><kbd>P</kbd></div><div>Pause</div>
+    <div><kbd>R</kbd></div><div>Restart the shift</div>
+    <div><kbd>F</kbd></div><div>Full screen (desktop version only, in the browser use the
+      browser's own full screen)</div>
+  </div>
+
+  <div class="two">
+    <div>
+      <h2>Team</h2>
+      <div class="card">
+        <h3>Carla, Helene and Linus</h3>
+        <p>A group project for the course "Programming with Python".</p>
+        <p><a href="https://github.com/Carlaremm/Python-Group-Project">Source code on
+          GitHub</a></p>
+      </div>
+    </div>
+    <div>
+      <h2>Built with Python and AI</h2>
+      <div class="card">
+        <p>The game is plain Python with pygame. In the browser it runs on Pyodide and
+          pygame-ce. We used AI tools while building it; what they did and what we
+          checked ourselves is listed in the
+          <a href="https://github.com/Carlaremm/Python-Group-Project#ai-disclosure">AI
+          disclosure</a> in our README.</p>
+      </div>
+    </div>
+  </div>
+</main>
+<footer>
+  Pizza Rush &middot; Carla, Helene, Linus &middot; Font: Inter (SIL Open Font License,
+  <a href="fonts/OFL.txt">licence</a>)
+</footer>
+</body>
+</html>

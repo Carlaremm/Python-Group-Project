@@ -136,10 +136,12 @@
       pyodide.FS.writeFile(name, await loadFile(name));
     }
     // the Inter fonts, built into the page as base64 by web/build.py
-    pyodide.FS.mkdirTree("assets/fonts");
+    // full path: mkdirTree always starts at "/", not in the current folder
+    const fontDir = pyodide.FS.cwd() + "/assets/fonts";
+    pyodide.FS.mkdirTree(fontDir);
     for (const font of document.querySelectorAll('script[type="font/ttf"]')) {
       const bytes = Uint8Array.from(atob(font.textContent.trim()), (c) => c.charCodeAt(0));
-      pyodide.FS.writeFile("assets/fonts/" + font.dataset.name, bytes);
+      pyodide.FS.writeFile(fontDir + "/" + font.dataset.name, bytes);
     }
     pyodide.canvas.setCanvas2D(canvas);
     step("Ready!", 100);
